@@ -30,8 +30,9 @@ Native Android monochrome camera application built with **Kotlin**, **Jetpack Co
 - **Live / Export Parity:** Full-sensor stills and non-destructive gallery re-edits execute on an offscreen EGL Pbuffer (`OffscreenGpuProcessor`) using the exact same GLSL ES 3.0 shader and 16-bit LUT pipeline as the live viewfinder.
 
 ### 3. Jetpack Compose UI, Assists & Native Gallery
+- **Viewfinder Top HUD & Quick Settings Drawer (`QuickSettingsPanel.kt`, `CameraScreen.kt`):** Zero-scroll monochrome status bar (`Output · DNG`, `AF-C/AF-S`, `PEAK/Z`, active timer, and Quick Settings trigger via tap or swipe-down gesture) paired with a pull-down Quick Settings panel for direct selection of Capture Mode, RAW DNG, Timer (`OFF/3s/10s`), Framing Grid (`OFF/3×3/4×4/PHI/DIAG`), Horizon Level, Histogram visibility, and `PT/EN` language.
 - **Extended Horizon Level (`HorizontalLevelView.kt`):** `204 dp` rotating artificial horizon bar with outer reference ticks spanning `256 dp`, degree readout, and emerald lock highlight (`< 1.1°`).
-- **Live Luminance Histogram (`HistogramView.kt`):** 64-bin real-time histogram computed from Y-plane frames after applying the active tone LUT.
+- **Collapsible Live Luminance Histogram (`HistogramView.kt`):** 64-bin real-time histogram computed from Y-plane frames after applying the active tone LUT, with tap-to-collapse (`HIST` micro-badge) and Quick Settings visibility toggle.
 - **Composition & Presets:** 4 framing grids (`3×3`, `4×4`, `Phi`, `Diagonals`), self-timer (`3s` / `10s`), built-in & custom Film Recipes persisted via `SharedPreferences`, and instant **EN / PT** localization (`AppStrings.kt`).
 - **Native Gallery (`GalleryScreen.kt`, `GalleryEditorSheet.kt`):** Pinch/pan image viewer, EXIF metadata sheet (ISO, shutter speed, zoom), non-destructive GPU re-editor saving edited copies, multi-select batch delete/export to `Pictures/MonoLensPro` (`B&W JPG`, `RAW/DNG`, or both), and direct **Snapseed** handoff via `FileProvider`.
 
@@ -86,7 +87,8 @@ MonoLensProNative/
             │   │   ├── HistogramView.kt
             │   │   ├── HorizontalLevelView.kt
             │   │   ├── LogarithmicZoomBar.kt
-            │   │   └── PeakingPopover.kt
+            │   │   ├── PeakingPopover.kt
+            │   │   └── QuickSettingsPanel.kt
             │   ├── screens/
             │   │   ├── CameraScreen.kt
             │   │   ├── GalleryEditorSheet.kt

@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,8 +35,10 @@ import com.monolens.nativepro.ui.theme.MonoZinc900
 @Composable
 fun CaptureModeSheet(
     currentMode: CaptureMode,
+    captureDng: Boolean,
     strings: AppStrings,
     onSelect: (CaptureMode) -> Unit,
+    onToggleDng: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Box(
@@ -83,6 +88,42 @@ fun CaptureModeSheet(
                 selected = currentMode == CaptureMode.SENSOR_MAX,
                 onClick = { onSelect(CaptureMode.SENSOR_MAX); onDismiss() }
             )
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MonoZinc800.copy(alpha = 0.7f))
+                    .clickable { onToggleDng() }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = strings.bwPlusDng,
+                        color = if (captureDng) MonoYellow else Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = strings.rawDngHint,
+                        color = Color.LightGray,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp
+                    )
+                }
+                Switch(
+                    checked = captureDng,
+                    onCheckedChange = { onToggleDng() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.Black,
+                        checkedTrackColor = MonoYellow
+                    )
+                )
+            }
         }
     }
 }

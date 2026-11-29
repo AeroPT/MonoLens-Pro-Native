@@ -7,12 +7,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,16 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -66,7 +61,6 @@ import coil.compose.AsyncImage
 import com.monolens.nativepro.model.CaptureMode
 import com.monolens.nativepro.model.ControlTab
 import com.monolens.nativepro.model.FocusMode
-import com.monolens.nativepro.model.GridMode
 import com.monolens.nativepro.ui.components.CaptureModeSheet
 import com.monolens.nativepro.ui.components.ControlsDrawer
 import com.monolens.nativepro.ui.components.FocusReticleOverlay
@@ -75,6 +69,8 @@ import com.monolens.nativepro.ui.components.HistogramView
 import com.monolens.nativepro.ui.components.HorizontalLevelView
 import com.monolens.nativepro.ui.components.LogarithmicZoomBar
 import com.monolens.nativepro.ui.components.PeakingPopover
+import com.monolens.nativepro.ui.components.QuickSettingsPanel
+import com.monolens.nativepro.ui.components.TopHudBar
 import com.monolens.nativepro.ui.theme.MonoYellow
 import com.monolens.nativepro.ui.theme.MonoZinc800
 import com.monolens.nativepro.ui.theme.MonoZinc900
@@ -107,6 +103,7 @@ fun CameraScreen(
     val filterSettings by vm.filterSettings.collectAsState()
     val customRecipes by vm.customRecipes.collectAsState()
     val levelEnabled by vm.levelEnabled.collectAsState()
+    val histogramEnabled by vm.histogramEnabled.collectAsState()
     val rollDegrees by vm.rollDegrees.collectAsState()
     val gridMode by vm.gridMode.collectAsState()
     val peakingEnabled by vm.peakingEnabled.collectAsState()
@@ -121,6 +118,8 @@ fun CameraScreen(
     val toastMessage by vm.toastMessage.collectAsState()
     val histogramBins by vm.histogramBins.collectAsState()
 
+    var showQuickSettings by remember { mutableStateOf(false) }
+    var histogramCompact by remember { mutableStateOf(false) }
     var showCaptureModeSheet by remember { mutableStateOf(false) }
     var showPeakingPopover by remember { mutableStateOf(false) }
     var showManualFocusSlider by remember { mutableStateOf(false) }
@@ -251,123 +250,109 @@ fun CameraScreen(
             )
         }
 
-        // 2. Top HUD Bar
+        // 2. Top HUD Bar + Collapsible Histogram Row
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)))
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)))
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Capture Mode Pill
-                val modePill = when (captureMode) {
-                    CaptureMode.FAST -> strings.fastPill
-                    CaptureMode.STREAM_4K -> strings.stream4kPill
-                    CaptureMode.SENSOR_MAX -> strings.sensorMaxPill
-                }
-                HudPill(
-                    text = modePill,
-                    active = true,
-                    activeBg = MonoYellow,
-                    activeFg = Color.Black,
-                    onClick = { showCaptureModeSheet = true }
-                )
+            TopHudBar(
+                captureMode = captureMode,
+                captureDng = captureDng,
+                focusMode = focusMode,
+                peakingEnabled = peakingEnabled,
+                peakingColor = peakingColor,
+                zebrasEnabled = zebrasEnabled,
+                timerSeconds = timerSeconds,
+                quickSettingsOpen = showQuickSettings,
+                strings = strings,
+                onOpenCaptureMode = {
+                    showQuickSettings = false
+                    showCaptureModeSheet = true
+                },
+                onToggleFocusMode = { vm.toggleFocusMode() },
+                onOpenPeaking = {
+                    showQuickSettings = false
+                    showPeakingPopover = true
+                },
+                onCycleTimer = { vm.cycleTimer() },
+                onToggleQuickSettings = { showQuickSettings = !showQuickSettings },
+                onSetQuickSettingsOpen = { showQuickSettings = it }
+            )
 
-                // B&W + DNG Pill
-                HudPill(
-                    text = if (captureDng) strings.bwPlusDng else strings.jpgBw,
-                    active = captureDng,
-                    activeBg = MonoYellow,
-                    activeFg = Color.Black,
-                    onClick = { vm.toggleCaptureDng() }
-                )
+            // Discreet collapsible Live Histogram + Capture Status Pill
+            if (histogramEnabled || isCapturing) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (histogramEnabled) {
+                        if (histogramCompact) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black.copy(alpha = 0.52f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                    .clickable { histogramCompact = false }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Equalizer,
+                                    contentDescription = strings.histogramLabel,
+                                    tint = Color.White.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "HIST",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontSize = 9.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        } else {
+                            HistogramView(
+                                bins = histogramBins,
+                                modifier = Modifier
+                                    .width(96.dp)
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black.copy(alpha = 0.48f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                                    .clickable { histogramCompact = true }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                showBackground = false
+                            )
+                        }
+                    } else {
+                        Box(modifier = Modifier.size(1.dp))
+                    }
 
-                // AF-C / AF-S Pill
-                HudPill(
-                    text = if (focusMode == FocusMode.SINGLE_SHOT) strings.afSingle else strings.afContinuous,
-                    active = focusMode == FocusMode.SINGLE_SHOT,
-                    activeBg = Color.White,
-                    activeFg = Color.Black,
-                    onClick = { vm.toggleFocusMode() }
-                )
-
-                // Peaking / Zebras Pill
-                HudPill(
-                    text = strings.peakingPill,
-                    active = peakingEnabled || zebrasEnabled,
-                    activeBg = Color(peakingColor.colorLong),
-                    activeFg = Color.Black,
-                    onClick = { showPeakingPopover = true }
-                )
-
-                // Timer Pill
-                HudIconPill(
-                    icon = Icons.Default.Timer,
-                    text = if (timerSeconds > 0) "${timerSeconds}s" else strings.timerPill,
-                    active = timerSeconds > 0,
-                    onClick = { vm.cycleTimer() }
-                )
-
-                // Grid Pill
-                HudIconPill(
-                    icon = Icons.Default.GridOn,
-                    text = gridMode.id.uppercase(),
-                    active = gridMode != GridMode.OFF,
-                    onClick = { vm.cycleGrid() }
-                )
-
-                // Level Pill
-                HudPill(
-                    text = if (levelEnabled) strings.levelOn else strings.levelOff,
-                    active = levelEnabled,
-                    activeBg = Color.White,
-                    activeFg = Color.Black,
-                    onClick = { vm.toggleLevel() }
-                )
-
-                // Language Toggle
-                HudIconPill(
-                    icon = Icons.Default.Language,
-                    text = strings.langPill,
-                    active = false,
-                    onClick = { vm.toggleLang() }
-                )
-            }
-
-            // Live Histogram floating below top bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HistogramView(bins = histogramBins)
-
-                if (isCapturing) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.Black.copy(alpha = 0.72f))
-                            .border(1.dp, MonoYellow.copy(alpha = 0.5f), RoundedCornerShape(50))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CircularProgressIndicator(color = MonoYellow, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                        Text(
-                            text = if (captureMode == CaptureMode.SENSOR_MAX) strings.capturingSensor else strings.processingImage,
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
+                    if (isCapturing) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.Black.copy(alpha = 0.72f))
+                                .border(1.dp, MonoYellow.copy(alpha = 0.5f), RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(color = MonoYellow, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            Text(
+                                text = if (captureMode == CaptureMode.SENSOR_MAX) strings.capturingSensor else strings.processingImage,
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                     }
                 }
             }
@@ -613,11 +598,32 @@ fun CameraScreen(
             }
         }
 
+        QuickSettingsPanel(
+            visible = showQuickSettings,
+            captureMode = captureMode,
+            captureDng = captureDng,
+            timerSeconds = timerSeconds,
+            gridMode = gridMode,
+            levelEnabled = levelEnabled,
+            histogramEnabled = histogramEnabled,
+            strings = strings,
+            onSelectCaptureMode = { vm.setCaptureMode(it) },
+            onSetCaptureDng = { vm.setCaptureDng(it) },
+            onSelectTimer = { vm.setTimerSeconds(it) },
+            onSelectGrid = { vm.setGridMode(it) },
+            onToggleLevel = { vm.toggleLevel() },
+            onToggleHistogram = { vm.toggleHistogram() },
+            onToggleLang = { vm.toggleLang() },
+            onDismiss = { showQuickSettings = false }
+        )
+
         if (showCaptureModeSheet) {
             CaptureModeSheet(
                 currentMode = captureMode,
+                captureDng = captureDng,
                 strings = strings,
                 onSelect = { vm.setCaptureMode(it) },
+                onToggleDng = { vm.toggleCaptureDng() },
                 onDismiss = { showCaptureModeSheet = false }
             )
         }
@@ -636,59 +642,5 @@ fun CameraScreen(
                 onDismiss = { showPeakingPopover = false }
             )
         }
-    }
-}
-
-@Composable
-private fun HudPill(
-    text: String,
-    active: Boolean,
-    activeBg: Color,
-    activeFg: Color,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (active) activeBg else Color.Black.copy(alpha = 0.55f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(
-            text = text,
-            color = if (active) activeFg else Color.White,
-            fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-private fun HudIconPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    text: String,
-    active: Boolean,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (active) Color.White else Color.Black.copy(alpha = 0.55f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-            .clickable { onClick() }
-            .padding(horizontal = 9.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Icon(icon, contentDescription = null, tint = if (active) Color.Black else Color.White, modifier = Modifier.size(12.dp))
-        Text(
-            text = text,
-            color = if (active) Color.Black else Color.White,
-            fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold
-        )
     }
 }

@@ -133,7 +133,18 @@ data class AppStrings(
     val fastSaved: (Boolean) -> String,
     val captureError: String,
     val gridLabel: (GridMode) -> String,
-    val modeName: (CaptureMode) -> String
+    val modeName: (CaptureMode) -> String,
+    val quickSettingsTitle: String,
+    val formatLabel: String,
+    val captureShortLabel: String,
+    val timerLabel: String,
+    val gridTitle: String,
+    val levelLabel: String,
+    val histogramLabel: String,
+    val languageLabel: String,
+    val offLabel: String,
+    val onLabel: String,
+    val rawDngHint: String
 )
 
 val StringsPt = AppStrings(
@@ -278,7 +289,18 @@ val StringsPt = AppStrings(
             CaptureMode.STREAM_4K -> "Alta Res GPU"
             CaptureMode.SENSOR_MAX -> "Sensor Máx (Camera2)"
         }
-    }
+    },
+    quickSettingsTitle = "Definições Rápidas",
+    formatLabel = "Formato",
+    captureShortLabel = "Captura",
+    timerLabel = "Temporizador",
+    gridTitle = "Grelha",
+    levelLabel = "Nível",
+    histogramLabel = "Histograma",
+    languageLabel = "Idioma",
+    offLabel = "OFF",
+    onLabel = "ON",
+    rawDngHint = "Guarda negativo Bayer RAW (.dng) junto com o JPEG P&B"
 )
 
 val StringsEn = AppStrings(
@@ -423,7 +445,18 @@ val StringsEn = AppStrings(
             CaptureMode.STREAM_4K -> "High-Res GPU"
             CaptureMode.SENSOR_MAX -> "Max Sensor (Camera2)"
         }
-    }
+    },
+    quickSettingsTitle = "Quick Settings",
+    formatLabel = "Format",
+    captureShortLabel = "Capture",
+    timerLabel = "Timer",
+    gridTitle = "Grid",
+    levelLabel = "Level",
+    histogramLabel = "Histogram",
+    languageLabel = "Language",
+    offLabel = "OFF",
+    onLabel = "ON",
+    rawDngHint = "Save Bayer RAW (.dng) alongside B&W JPEG"
 )
 
 fun stringsFor(lang: AppLang): AppStrings = if (lang == AppLang.EN) StringsEn else StringsPt

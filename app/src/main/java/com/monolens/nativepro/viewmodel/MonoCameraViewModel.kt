@@ -115,6 +115,9 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
     private val _levelEnabled = MutableStateFlow(prefs.loadLevelEnabled())
     val levelEnabled: StateFlow<Boolean> = _levelEnabled.asStateFlow()
 
+    private val _histogramEnabled = MutableStateFlow(prefs.loadHistogramEnabled())
+    val histogramEnabled: StateFlow<Boolean> = _histogramEnabled.asStateFlow()
+
     private val _gridMode = MutableStateFlow(prefs.loadGridMode())
     val gridMode: StateFlow<GridMode> = _gridMode.asStateFlow()
 
@@ -452,11 +455,13 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
         hapticLight()
     }
 
-    fun toggleCaptureDng() {
-        val next = !_captureDng.value
-        _captureDng.value = next
-        prefs.saveCaptureDng(next)
-        cameraController.restartWithRawOption(next)
+    fun toggleCaptureDng() = setCaptureDng(!_captureDng.value)
+
+    fun setCaptureDng(enabled: Boolean) {
+        if (_captureDng.value == enabled) return
+        _captureDng.value = enabled
+        prefs.saveCaptureDng(enabled)
+        cameraController.restartWithRawOption(enabled)
         hapticLight()
     }
 
@@ -468,11 +473,20 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
         hapticLight()
     }
 
-    fun cycleGrid() {
-        val next = _gridMode.value.next()
-        _gridMode.value = next
-        prefs.saveGridMode(next)
-        showToast(_strings.value.gridLabel(next))
+    fun toggleHistogram() {
+        val next = !_histogramEnabled.value
+        _histogramEnabled.value = next
+        prefs.saveHistogramEnabled(next)
+        hapticLight()
+    }
+
+    fun cycleGrid() = setGridMode(_gridMode.value.next())
+
+    fun setGridMode(mode: GridMode) {
+        if (_gridMode.value == mode) return
+        _gridMode.value = mode
+        prefs.saveGridMode(mode)
+        showToast(_strings.value.gridLabel(mode))
         hapticLight()
     }
 
@@ -482,8 +496,14 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
             3 -> 10
             else -> 0
         }
-        _timerSeconds.value = next
-        prefs.saveTimerSeconds(next)
+        setTimerSeconds(next)
+    }
+
+    fun setTimerSeconds(seconds: Int) {
+        val clean = if (seconds == 3 || seconds == 10) seconds else 0
+        if (_timerSeconds.value == clean) return
+        _timerSeconds.value = clean
+        prefs.saveTimerSeconds(clean)
         hapticLight()
     }
 

@@ -72,6 +72,9 @@ class PrefsStore(context: Context) {
     fun loadLevelEnabled(): Boolean = prefs.getBoolean("level_enabled", true)
     fun saveLevelEnabled(v: Boolean) = prefs.edit().putBoolean("level_enabled", v).apply()
 
+    fun loadHistogramEnabled(): Boolean = prefs.getBoolean("histogram_enabled", true)
+    fun saveHistogramEnabled(v: Boolean) = prefs.edit().putBoolean("histogram_enabled", v).apply()
+
     fun loadGridMode(): GridMode =
         GridMode.fromId(prefs.getString("grid_mode", GridMode.GRID_3X3.id))
 

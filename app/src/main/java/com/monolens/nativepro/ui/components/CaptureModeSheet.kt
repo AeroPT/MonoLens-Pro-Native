@@ -1,0 +1,137 @@
+package com.monolens.nativepro.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.monolens.nativepro.i18n.AppStrings
+import com.monolens.nativepro.model.CaptureMode
+import com.monolens.nativepro.ui.theme.MonoYellow
+import com.monolens.nativepro.ui.theme.MonoZinc800
+import com.monolens.nativepro.ui.theme.MonoZinc900
+
+@Composable
+fun CaptureModeSheet(
+    currentMode: CaptureMode,
+    strings: AppStrings,
+    onSelect: (CaptureMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.72f))
+            .clickable { onDismiss() }
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(MonoZinc900)
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                .clickable(enabled = false) {}
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = strings.captureModeTitle.uppercase(),
+                color = Color.LightGray,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            )
+
+            CaptureModeCard(
+                title = strings.fastLabel,
+                hint = strings.fastHint,
+                desc = strings.fastDesc,
+                selected = currentMode == CaptureMode.FAST,
+                onClick = { onSelect(CaptureMode.FAST); onDismiss() }
+            )
+            CaptureModeCard(
+                title = strings.stream4kLabel,
+                hint = strings.stream4kHint,
+                desc = strings.stream4kDesc,
+                selected = currentMode == CaptureMode.STREAM_4K,
+                onClick = { onSelect(CaptureMode.STREAM_4K); onDismiss() }
+            )
+            CaptureModeCard(
+                title = strings.sensorMaxLabel,
+                hint = strings.sensorMaxHint,
+                desc = strings.sensorMaxDesc,
+                selected = currentMode == CaptureMode.SENSOR_MAX,
+                onClick = { onSelect(CaptureMode.SENSOR_MAX); onDismiss() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CaptureModeCard(
+    title: String,
+    hint: String,
+    desc: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) MonoYellow.copy(alpha = 0.14f) else MonoZinc800)
+            .border(
+                1.5.dp,
+                if (selected) MonoYellow else Color.White.copy(alpha = 0.08f),
+                RoundedCornerShape(14.dp)
+            )
+            .clickable { onClick() }
+            .padding(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = if (selected) MonoYellow else Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = hint,
+                color = Color.LightGray,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = desc,
+            color = Color.LightGray,
+            fontSize = 11.sp,
+            lineHeight = 15.sp
+        )
+    }
+}

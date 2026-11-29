@@ -1,0 +1,27 @@
+@"
+# Gradle & Build outputs
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Local environment & keys
+local.properties
+*.jks
+*.keystore
+
+# System & local helper scripts
+.DS_Store
+Thumbs.db
+sync.ps1
+*.apk
+"@ | Set-Content -Path ".gitignore" -Encoding UTF8

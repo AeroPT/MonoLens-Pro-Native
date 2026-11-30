@@ -1,0 +1,171 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer AnchorLuma {
+    float anchor[];
+};
+
+layout(std430, binding = 1) readonly buffer CandLuma {
+    float cand[];
+};
+
+layout(std430, binding = 2) readonly buffer PrevFlow {
+    vec4 prevFlow[];
+};
+
+layout(std430, binding = 3) writeonly buffer CurFlow {
+    vec4 curFlow[];
+};
+
+layout(push_constant) uniform Push {
+    uint width;
+    uint height;
+    uint tilesX;
+    uint tilesY;
+    uint prevTilesX;
+    uint prevTilesY;
+    uint hasPrev;
+    uint iters;
+} pc;
+
+float readAnchor(int x, int y) {
+    int cx = clamp(x, 0, int(pc.width) - 1);
+    int cy = clamp(y, 0, int(pc.height) - 1);
+    return anchor[uint(cy) * pc.width + uint(cx)];
+}
+
+float sampleCand(float x, float y) {
+    float fx = clamp(x, 0.0, float(pc.width - 1u));
+    float fy = clamp(y, 0.0, float(pc.height - 1u));
+    int x0 = int(floor(fx));
+    int y0 = int(floor(fy));
+    int x1 = min(x0 + 1, int(pc.width) - 1);
+    int y1 = min(y0 + 1, int(pc.height) - 1);
+    float tx = fx - float(x0);
+    float ty = fy - float(y0);
+
+    float v00 = cand[uint(y0) * pc.width + uint(x0)];
+    float v10 = cand[uint(y0) * pc.width + uint(x1)];
+    float v01 = cand[uint(y1) * pc.width + uint(x0)];
+    float v11 = cand[uint(y1) * pc.width + uint(x1)];
+    return mix(mix(v00, v10, tx), mix(v01, v11, tx), ty);
+}
+
+float median9(float vals[9]) {
+    for (int i = 1; i < 9; ++i) {
+        float key = vals[i];
+        int j = i - 1;
+        while (j >= 0 && vals[j] > key) {
+            vals[j + 1] = vals[j];
+            j--;
+        }
+        vals[j + 1] = key;
+    }
+    return vals[4];
+}
+
+vec2 samplePrevMedian(uint tx, uint ty) {
+    int px = int(tx / 2u);
+    int py = int(ty / 2u);
+    float us[9];
+    float vs[9];
+    int idx = 0;
+    for (int dy = -1; dy <= 1; ++dy) {
+        int cy = clamp(py + dy, 0, int(pc.prevTilesY) - 1);
+        for (int dx = -1; dx <= 1; ++dx) {
+            int cx = clamp(px + dx, 0, int(pc.prevTilesX) - 1);
+            vec4 f = prevFlow[uint(cy) * pc.prevTilesX + uint(cx)];
+            us[idx] = f.x;
+            vs[idx] = f.y;
+            idx++;
+        }
+    }
+    return vec2(median9(us), median9(vs)) * 2.0;
+}
+
+void main() {
+    uint tx = gl_GlobalInvocationID.x;
+    uint ty = gl_GlobalInvocationID.y;
+    if (tx >= pc.tilesX || ty >= pc.tilesY) return;
+
+    int xStart = int(tx * 16u);
+    int yStart = int(ty * 16u);
+    int xEnd = min(xStart + 16, int(pc.width));
+    int yEnd = min(yStart + 16, int(pc.height));
+
+    float u = 0.0;
+    float v = 0.0;
+    if (pc.hasPrev != 0u) {
+        vec2 initFlow = samplePrevMedian(tx, ty);
+        u = initFlow.x;
+        v = initFlow.y;
+    }
+
+    // Precompute Anchor structure tensor (2x2 Hessian) over tile
+    float h00 = 0.0;
+    float h01 = 0.0;
+    float h11 = 0.0;
+    int count = 0;
+
+    for (int y = yStart; y < yEnd; ++y) {
+        for (int x = xStart; x < xEnd; ++x) {
+            float ix = 0.5 * (readAnchor(x + 1, y) - readAnchor(x - 1, y));
+            float iy = 0.5 * (readAnchor(x, y + 1) - readAnchor(x, y - 1));
+            h00 += ix * ix;
+            h01 += ix * iy;
+            h11 += iy * iy;
+            count++;
+        }
+    }
+
+    // Small Tikhonov regularization stabilizes near-flat regions
+    float reg = 1e-4;
+    float r00 = h00 + reg;
+    float r11 = h11 + reg;
+    float det = r00 * r11 - h01 * h01;
+    bool hasTexture = (det > 1e-6) && ((h00 + h11) > 0.002);
+
+    if (hasTexture) {
+        float inv00 = r11 / det;
+        float inv01 = -h01 / det;
+        float inv11 = r00 / det;
+
+        for (uint it = 0u; it < pc.iters; ++it) {
+            float b0 = 0.0;
+            float b1 = 0.0;
+            for (int y = yStart; y < yEnd; ++y) {
+                for (int x = xStart; x < xEnd; ++x) {
+                    float aVal = readAnchor(x, y);
+                    float cVal = sampleCand(float(x) + u, float(y) + v);
+                    float itErr = cVal - aVal;
+                    float ix = 0.5 * (readAnchor(x + 1, y) - readAnchor(x - 1, y));
+                    float iy = 0.5 * (readAnchor(x, y + 1) - readAnchor(x, y - 1));
+                    b0 += ix * itErr;
+                    b1 += iy * itErr;
+                }
+            }
+            float du = clamp(-(inv00 * b0 + inv01 * b1), -3.5, 3.5);
+            float dv = clamp(-(inv01 * b0 + inv11 * b1), -3.5, 3.5);
+            u = clamp(u + du, -24.0, 24.0);
+            v = clamp(v + dv, -24.0, 24.0);
+            if ((du * du + dv * dv) < 1e-4) break;
+        }
+    }
+
+    // Final residual MAD for LK-R motion/ghost confidence
+    float sumAbs = 0.0;
+    for (int y = yStart; y < yEnd; ++y) {
+        for (int x = xStart; x < xEnd; ++x) {
+            float aVal = readAnchor(x, y);
+            float cVal = sampleCand(float(x) + u, float(y) + v);
+            sumAbs += abs(cVal - aVal);
+        }
+    }
+    float mad = sumAbs / float(max(1, count));
+    float conf = hasTexture
+        ? clamp(1.0 - max(0.0, mad - 0.035) / 0.090, 0.0, 1.0)
+        : clamp(1.0 - max(0.0, mad - 0.045) / 0.110, 0.15, 0.95);
+
+    curFlow[ty * pc.tilesX + tx] = vec4(u, v, conf, mad);
+}

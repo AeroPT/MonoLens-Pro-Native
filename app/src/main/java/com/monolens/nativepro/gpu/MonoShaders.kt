@@ -128,8 +128,9 @@ void main() {
         float gx = -tl + tr - 2.0 * ml + 2.0 * mr - bl + br;
         float gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
         float magSq = gx * gx + gy * gy;
-        if (magSq > uPeakThreshold) {
-            outRgb = mix(outRgb, uPeakColor, uPeakAlpha);
+        float edgeStrength = smoothstep(uPeakThreshold, uPeakThreshold * 2.15, magSq);
+        if (edgeStrength > 0.005) {
+            outRgb = mix(outRgb, uPeakColor, uPeakAlpha * edgeStrength);
         }
     }
 
@@ -270,16 +271,16 @@ void main() {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
     }
 
-    fun computePeakThresholdSq(intensity: Float): Float {
-        val norm = ((intensity.coerceIn(10f, 100f)) - 10f) / 90f
-        // Normalize Sobel threshold from 0..255 scale into 0..1 GLSL scale
-        val threshold255Sq = 52000.0 * Math.pow(1.0 - norm * 0.85, 2.0) + 3600.0
+    fun computePeakThresholdSq(sensitivity: Float): Float {
+        val norm = ((sensitivity.coerceIn(10f, 100f)) - 10f) / 90f
+        // Maps sensitivity (10% = high-contrast selective .. 100% = low-contrast micro-edges) into GLSL 0..1 gradient^2 scale
+        val threshold255Sq = 70000.0 * Math.pow(1.0 - norm * 0.90, 2.2) + 1800.0
         return (threshold255Sq / (255.0 * 255.0)).toFloat()
     }
 
     fun computePeakAlpha(intensity: Float): Float {
         val norm = ((intensity.coerceIn(10f, 100f)) - 10f) / 90f
-        return (165f + norm * 85f) / 255f
+        return (72f + norm * 183f) / 255f
     }
 
     fun bindQuadAttributes() {

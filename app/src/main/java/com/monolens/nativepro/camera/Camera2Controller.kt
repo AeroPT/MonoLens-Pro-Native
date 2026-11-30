@@ -18,6 +18,7 @@ import android.hardware.camera2.DngCreator
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.MeteringRectangle
 import android.hardware.camera2.params.StreamConfigurationMap
+import android.location.Location
 import android.media.Image
 import android.media.ImageReader
 import android.os.Build
@@ -51,16 +52,38 @@ data class StillCaptureOutput(
     val width: Int,
     val height: Int,
     val iso: Int,
-    val exposureTimeNs: Long
+    val exposureTimeNs: Long,
+    val focalLengthMm: Float = 0f,
+    val focalLength35mm: Int = 0,
+    val aperture: Float = 0f
+)
+
+data class ActiveCaptureMetadata(
+    val iso: Int,
+    val exposureTimeNs: Long,
+    val focalLengthMm: Float,
+    val focalLength35mm: Int,
+    val aperture: Float
+)
+
+data class ZslBurstSnapshot(
+    val cameraId: String,
+    val characteristics: CameraCharacteristics,
+    val frames: List<ZslRawFrame>,
+    val jpegOrientation: Int,
+    val isFront: Boolean,
+    val focalLength35mm: Int,
+    val zoomRatio: Float
 )
 
 class Camera2Controller(
     private val context: Context,
     private val onGeometryChanged: (bufW: Int, bufH: Int, rotDeg: Int, sensorOrient: Int, displayDeg: Int, isFront: Boolean) -> Unit,
     private val onSoftwareZoomChanged: (Float) -> Unit,
-    private val onYuvFrameForHistogram: (yBytes: ByteArray, width: Int, height: Int, rowStride: Int) -> Unit,
+    private val onYuvFrameForHistogram: (yBytes: ByteArray, width: Int, height: Int, rowStride: Int, rotDeg: Int, isFront: Boolean) -> Unit,
     private val onTrackingUpdated: (screenX: Float, screenY: Float, confidence: Float) -> Unit,
     private val onAfScanCompleted: (focused: Boolean) -> Unit,
+    private val onLiveExposureUpdated: (iso: Int, exposureNs: Long, aperture: Float) -> Unit,
     private val onCameraError: (String) -> Unit
 ) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -93,7 +116,19 @@ class Camera2Controller(
     private var manualExposureTimeNs = 12_500_000L
     private var manualIso = 200
     private var evComp = 0f
+
+    @Volatile
+    private var ettrEvOffset = 0f
+
     private var includeRawOutput = false
+
+    @Volatile
+    private var zslRawMode = false
+
+    @Volatile
+    private var zslRepeatingActive = false
+
+    private val zslRingBuffer = ZslRawRingBuffer(ZslRawRingBuffer.DEFAULT_CAPACITY)
 
     @Volatile
     private var hasSpotFocus = false
@@ -110,9 +145,31 @@ class Camera2Controller(
     @Volatile
     private var latestAeState = CaptureResult.CONTROL_AE_STATE_INACTIVE
 
+    @Volatile
+    private var latestIso = 0
+
+    @Volatile
+    private var latestExposureNs = 0L
+
+    @Volatile
+    private var latestFocalMm = 0f
+
+    @Volatile
+    private var latestAperture = 0f
+
+    @Volatile
+    private var aeLocked = false
+
+    @Volatile
+    private var deviceRotationOverrideDeg: Int? = null
+
     private val isCapturing = AtomicBoolean(false)
     private var lastHistSampleMs = 0L
     private var lastTrackSampleMs = 0L
+    private var lastExposureReportMs = 0L
+    private var lastReportedIso = -1
+    private var lastReportedExpNs = -1L
+    private var lastReportedAperture = -1f
     private var lastAfFollowMs = 0L
     private var lastAfBx = 0.5f
     private var lastAfBy = 0.5f
@@ -121,15 +178,80 @@ class Camera2Controller(
     private val objectTracker = VisualObjectTracker()
     private val zoomApplyRunnable = Runnable { applyRepeatingRequest(afAction = AfAction.NONE) }
 
+    private fun reportLiveExposure(result: CaptureResult) {
+        result.get(CaptureResult.CONTROL_AF_STATE)?.let { latestAfState = it }
+        result.get(CaptureResult.CONTROL_AE_STATE)?.let { latestAeState = it }
+        result.get(CaptureResult.SENSOR_SENSITIVITY)?.let { latestIso = it }
+        result.get(CaptureResult.SENSOR_EXPOSURE_TIME)?.let { latestExposureNs = it }
+        result.get(CaptureResult.LENS_FOCAL_LENGTH)?.let { latestFocalMm = it }
+        result.get(CaptureResult.LENS_APERTURE)?.let { latestAperture = it }
+
+        val iso = if (exposureMode == ExposureMode.MANUAL) manualIso else latestIso
+        val expNs = if (exposureMode == ExposureMode.MANUAL) manualExposureTimeNs else latestExposureNs
+        val aperture = if (latestAperture > 0f) {
+            latestAperture
+        } else {
+            currentChars?.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.firstOrNull() ?: 0f
+        }
+        val now = System.currentTimeMillis()
+        val changed = iso != lastReportedIso || expNs != lastReportedExpNs || abs(aperture - lastReportedAperture) > 0.05f
+        if ((iso > 0 || expNs > 0L) && (changed && now - lastExposureReportMs >= 120L || lastExposureReportMs == 0L)) {
+            lastExposureReportMs = now
+            lastReportedIso = iso
+            lastReportedExpNs = expNs
+            lastReportedAperture = aperture
+            onLiveExposureUpdated(iso, expNs, aperture)
+        }
+    }
+
     private val baseRepeatingCallback = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(
             session: CameraCaptureSession,
             request: CaptureRequest,
             result: TotalCaptureResult
         ) {
-            result.get(CaptureResult.CONTROL_AF_STATE)?.let { latestAfState = it }
-            result.get(CaptureResult.CONTROL_AE_STATE)?.let { latestAeState = it }
+            if (zslRepeatingActive) {
+                zslRingBuffer.onCaptureResult(result)
+            }
+            reportLiveExposure(result)
         }
+    }
+
+    fun getActiveCaptureMetadata(): ActiveCaptureMetadata {
+        val chars = currentChars
+        val lens = currentLens
+        val focalMm = if (latestFocalMm > 0f) {
+            latestFocalMm
+        } else {
+            chars?.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+        }
+        val aperture = if (latestAperture > 0f) {
+            latestAperture
+        } else {
+            chars?.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.firstOrNull() ?: 0f
+        }
+        val focal35 = if (lens != null) {
+            (lens.baseFocalMm35 * zoomRatio).roundToInt().coerceAtLeast(1)
+        } else {
+            0
+        }
+        val iso = if (exposureMode == ExposureMode.MANUAL) {
+            manualIso
+        } else {
+            latestIso.takeIf { it > 0 } ?: manualIso
+        }
+        val expNs = if (exposureMode == ExposureMode.MANUAL) {
+            manualExposureTimeNs
+        } else {
+            latestExposureNs.takeIf { it > 0L } ?: manualExposureTimeNs
+        }
+        return ActiveCaptureMetadata(
+            iso = iso,
+            exposureTimeNs = expNs,
+            focalLengthMm = focalMm,
+            focalLength35mm = focal35,
+            aperture = aperture
+        )
     }
 
     @Volatile
@@ -282,7 +404,8 @@ class Camera2Controller(
         expMode: ExposureMode,
         expNs: Long,
         iso: Int,
-        ev: Float
+        ev: Float,
+        aeLock: Boolean = false
     ) {
         zoomRatio = zoom
         focusMode = fMode
@@ -291,10 +414,12 @@ class Camera2Controller(
         manualExposureTimeNs = expNs
         manualIso = iso
         evComp = ev
+        aeLocked = aeLock && expMode == ExposureMode.AUTO
     }
 
-    fun start(lens: LensOption, captureDng: Boolean) {
-        includeRawOutput = captureDng && lens.rawSupported
+    fun start(lens: LensOption, captureDng: Boolean, zslRaw: Boolean = false) {
+        zslRawMode = zslRaw && lens.rawSupported
+        includeRawOutput = (captureDng || zslRawMode) && lens.rawSupported
         currentLens = lens
         ensureThread()
         bgHandler?.post {
@@ -303,9 +428,15 @@ class Camera2Controller(
     }
 
     fun restartWithRawOption(captureDng: Boolean) {
+        restartWithOutputOptions(captureDng = captureDng, zslRaw = zslRawMode)
+    }
+
+    fun restartWithOutputOptions(captureDng: Boolean, zslRaw: Boolean) {
         val lens = currentLens ?: return
-        val wantRaw = captureDng && lens.rawSupported
-        if (wantRaw == includeRawOutput) return
+        val wantZsl = zslRaw && lens.rawSupported
+        val wantRaw = (captureDng || wantZsl) && lens.rawSupported
+        if (wantRaw == includeRawOutput && wantZsl == zslRawMode) return
+        zslRawMode = wantZsl
         includeRawOutput = wantRaw
         bgHandler?.post {
             openInternal(lens)
@@ -424,7 +555,89 @@ class Camera2Controller(
         manualExposureTimeNs = exposureNs
         manualIso = iso
         evComp = ev
+        if (mode == ExposureMode.MANUAL) {
+            aeLocked = false
+        }
         bgHandler?.post { applyRepeatingRequest(afAction = AfAction.NONE) }
+    }
+
+    fun setAeLock(locked: Boolean) {
+        aeLocked = locked && exposureMode == ExposureMode.AUTO
+        bgHandler?.post { applyRepeatingRequest(afAction = AfAction.NONE) }
+    }
+
+    fun setEttrEvOffset(offsetEv: Float) {
+        val lens = currentLens
+        val clamped = offsetEv.coerceIn(-2.33f, 1.33f)
+        if (lens != null && lens.evStep > 0f) {
+            val prevSteps = ((evComp + ettrEvOffset) / lens.evStep).roundToInt()
+                .coerceIn(lens.evRange.first, lens.evRange.last)
+            val nextSteps = ((evComp + clamped) / lens.evStep).roundToInt()
+                .coerceIn(lens.evRange.first, lens.evRange.last)
+            ettrEvOffset = clamped
+            if (prevSteps == nextSteps) return
+        } else {
+            if (abs(clamped - ettrEvOffset) < 0.05f) return
+            ettrEvOffset = clamped
+        }
+        if (exposureMode == ExposureMode.AUTO && !aeLocked) {
+            bgHandler?.post { applyRepeatingRequest(afAction = AfAction.NONE) }
+        }
+    }
+
+    fun setDeviceRotationDeg(deg: Int) {
+        deviceRotationOverrideDeg = ((deg % 360) + 360) % 360
+    }
+
+    fun grabZslRawBurst(
+        onSuccess: (ZslBurstSnapshot) -> Unit,
+        onError: (Throwable) -> Unit
+    ) {
+        val h = bgHandler
+        if (h == null) {
+            onError(IllegalStateException("CAMERA_NOT_READY"))
+            return
+        }
+        h.post {
+            try {
+                val chars = currentChars ?: throw IllegalStateException("NO_CHARS")
+                val lens = currentLens ?: throw IllegalStateException("NO_LENS")
+                if (!lens.rawSupported) throw IllegalStateException("RAW_UNSUPPORTED")
+
+                var frames = zslRingBuffer.snapshotBurst(ZslRawRingBuffer.DEFAULT_CAPACITY)
+                if (frames.size < 2 && zslRepeatingActive) {
+                    // Brief wait right after lens switch so at least 2-3 ZSL frames accumulate
+                    var waited = 0
+                    while (frames.size < 3 && waited < 400) {
+                        Thread.sleep(65)
+                        waited += 65
+                        frames = zslRingBuffer.snapshotBurst(ZslRawRingBuffer.DEFAULT_CAPACITY)
+                    }
+                }
+                if (frames.isEmpty()) {
+                    throw IllegalStateException("ZSL_BUFFER_EMPTY")
+                }
+
+                val previewDeg = getDisplayRotationDegrees()
+                val captureDeg = deviceRotationOverrideDeg ?: previewDeg
+                val jpegOrientation = computeJpegOrientation(chars, captureDeg)
+                val focal35 = (lens.baseFocalMm35 * zoomRatio).roundToInt().coerceAtLeast(1)
+
+                onSuccess(
+                    ZslBurstSnapshot(
+                        cameraId = lens.cameraId,
+                        characteristics = chars,
+                        frames = frames,
+                        jpegOrientation = jpegOrientation,
+                        isFront = lens.isFront,
+                        focalLength35mm = focal35,
+                        zoomRatio = zoomRatio
+                    )
+                )
+            } catch (t: Throwable) {
+                onError(t)
+            }
+        }
     }
 
     fun ensureFocusSettled(onReady: () -> Unit) {
@@ -514,6 +727,7 @@ class Camera2Controller(
 
     fun captureFullSensorStill(
         wantRaw: Boolean,
+        location: Location? = null,
         onSuccess: (StillCaptureOutput) -> Unit,
         onError: (Throwable) -> Unit
     ) {
@@ -563,10 +777,12 @@ class Camera2Controller(
                     }
                 }, cb)
 
-                val displayDeg = getDisplayRotationDegrees()
-                val jpegOrientation = computeJpegOrientation(chars, displayDeg)
+                val previewDeg = getDisplayRotationDegrees()
+                val previewAfOrient = computeJpegOrientation(chars, previewDeg)
+                val captureDeg = deviceRotationOverrideDeg ?: previewDeg
+                val jpegOrientation = computeJpegOrientation(chars, captureDeg)
                 val afRegions = if (hasSpotFocus) {
-                    buildTapRegions(chars, focusX, focusY, jpegOrientation, lens.isFront)
+                    buildTapRegions(chars, focusX, focusY, previewAfOrient, lens.isFront)
                 } else {
                     null
                 }
@@ -575,7 +791,7 @@ class Camera2Controller(
                 val pSurf = previewSurface
                 val needAfConverge = lens.hasAf && manualFocusDistance == null && pSurf != null &&
                     (isScanningTapAf || latestAfState != CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED)
-                val needAeConverge = exposureMode == ExposureMode.AUTO && pSurf != null &&
+                val needAeConverge = !aeLocked && exposureMode == ExposureMode.AUTO && pSurf != null &&
                     latestAeState != CaptureResult.CONTROL_AE_STATE_CONVERGED &&
                     latestAeState != CaptureResult.CONTROL_AE_STATE_LOCKED
 
@@ -593,8 +809,9 @@ class Camera2Controller(
                             request: CaptureRequest,
                             result: TotalCaptureResult
                         ) {
-                            val afState = result.get(CaptureResult.CONTROL_AF_STATE)?.also { latestAfState = it }
-                            val aeState = result.get(CaptureResult.CONTROL_AE_STATE)?.also { latestAeState = it }
+                            reportLiveExposure(result)
+                            val afState = result.get(CaptureResult.CONTROL_AF_STATE)
+                            val aeState = result.get(CaptureResult.CONTROL_AE_STATE)
                             if (converged.get()) return
                             val elapsed = System.currentTimeMillis() - convergeStartMs
                             val afterTrigger = result.frameNumber >= trigFrame.get() || elapsed > 350L
@@ -606,7 +823,7 @@ class Camera2Controller(
                                 afState == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED ||
                                 (!isScanningTapAf && !needAfConverge && afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED)
 
-                            val aeDone = exposureMode == ExposureMode.MANUAL ||
+                            val aeDone = aeLocked || exposureMode == ExposureMode.MANUAL ||
                                 aeState == null ||
                                 aeState == CaptureResult.CONTROL_AE_STATE_CONVERGED ||
                                 aeState == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED ||
@@ -674,6 +891,9 @@ class Camera2Controller(
                 )
                 stillBuilder.set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation)
                 stillBuilder.set(CaptureRequest.JPEG_QUALITY, 98.toByte())
+                if (location != null) {
+                    stillBuilder.set(CaptureRequest.JPEG_GPS_LOCATION, location)
+                }
                 setIfSupported(
                     stillBuilder, chars,
                     CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES,
@@ -748,6 +968,13 @@ class Camera2Controller(
                 val res = stillResultRef.get()
                 val actualExp = res?.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: manualExposureTimeNs
                 val actualIso = res?.get(CaptureResult.SENSOR_SENSITIVITY) ?: manualIso
+                val actualFocalMm = res?.get(CaptureResult.LENS_FOCAL_LENGTH)
+                    ?: chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
+                    ?: 0f
+                val actualAperture = res?.get(CaptureResult.LENS_APERTURE)
+                    ?: chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.firstOrNull()
+                    ?: 0f
+                val actualFocal35 = (lens.baseFocalMm35 * zoomRatio).roundToInt().coerceAtLeast(1)
 
                 var dngFile: File? = null
                 val rImg = rawLatch.get()
@@ -759,6 +986,9 @@ class Camera2Controller(
                             try {
                                 FileOutputStream(outDng).use { out ->
                                     dngCreator.setOrientation(toExifOrientation(jpegOrientation))
+                                    if (location != null) {
+                                        dngCreator.setLocation(location)
+                                    }
                                     dngCreator.writeImage(out, rImg)
                                     out.flush()
                                 }
@@ -779,7 +1009,19 @@ class Camera2Controller(
                 val outH = if (swapped) jpegSize.width else jpegSize.height
 
                 isCapturing.set(false)
-                onSuccess(StillCaptureOutput(jpegFile, dngFile, outW, outH, actualIso, actualExp))
+                onSuccess(
+                    StillCaptureOutput(
+                        jpegFile = jpegFile,
+                        dngFile = dngFile,
+                        width = outW,
+                        height = outH,
+                        iso = actualIso,
+                        exposureTimeNs = actualExp,
+                        focalLengthMm = actualFocalMm,
+                        focalLength35mm = actualFocal35,
+                        aperture = actualAperture
+                    )
+                )
             } catch (t: Throwable) {
                 isCapturing.set(false)
                 onError(t)
@@ -812,14 +1054,34 @@ class Camera2Controller(
 
             previewSize = selectPreviewSize(map.getOutputSizes(SurfaceTexture::class.java))
             jpegSize = maxByArea(map.getOutputSizes(ImageFormat.JPEG)) ?: Size(4032, 3024)
-            rawSize = if (includeRawOutput) maxByArea(map.getOutputSizes(ImageFormat.RAW_SENSOR)) else null
+            rawSize = if (includeRawOutput || zslRawMode) maxByArea(map.getOutputSizes(ImageFormat.RAW_SENSOR)) else null
 
             st.setDefaultBufferSize(previewSize.width, previewSize.height)
             previewSurface = Surface(st)
 
             jpegReader = ImageReader.newInstance(jpegSize.width, jpegSize.height, ImageFormat.JPEG, 2)
-            rawReader = rawSize?.let {
-                ImageReader.newInstance(it.width, it.height, ImageFormat.RAW_SENSOR, 2)
+            rawReader = rawSize?.let { sz ->
+                ImageReader.newInstance(sz.width, sz.height, ImageFormat.RAW_SENSOR, if (zslRawMode) 4 else 2).apply {
+                    if (zslRawMode) {
+                        val cbH = cbHandler ?: h
+                        setOnImageAvailableListener({ reader ->
+                            val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                            try {
+                                val fallbackFocal = currentChars?.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+                                val fallbackAperture = currentChars?.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.firstOrNull() ?: 0f
+                                zslRingBuffer.pushImage(
+                                    image = img,
+                                    fallbackIso = if (exposureMode == ExposureMode.MANUAL) manualIso else latestIso,
+                                    fallbackExpNs = if (exposureMode == ExposureMode.MANUAL) manualExposureTimeNs else latestExposureNs,
+                                    fallbackFocalMm = if (latestFocalMm > 0f) latestFocalMm else fallbackFocal,
+                                    fallbackAperture = if (latestAperture > 0f) latestAperture else fallbackAperture
+                                )
+                            } finally {
+                                img.close()
+                            }
+                        }, cbH)
+                    }
+                }
             }
 
             val previewAspect = previewSize.width.toDouble() / max(1, previewSize.height)
@@ -841,7 +1103,7 @@ class Camera2Controller(
 
                             if (needHist) {
                                 lastHistSampleMs = now
-                                onYuvFrameForHistogram(arr, img.width, img.height, plane.rowStride)
+                                onYuvFrameForHistogram(arr, img.width, img.height, plane.rowStride, currentRotDeg, currentIsFront)
                             }
                             if (needTrack) {
                                 lastTrackSampleMs = now
@@ -910,6 +1172,7 @@ class Camera2Controller(
 
             val created = configureBestSession(dev, h)
             if (!created) throw IllegalStateException("SESSION_CONFIGURE_FAILED")
+            zslRepeatingActive = zslRawMode && rawReader != null
 
             zoomRatio = zoomRatio.coerceIn(lens.minZoom, lens.maxZoom)
             val hwMax = getHardwareMaxZoom()
@@ -1018,6 +1281,9 @@ class Camera2Controller(
             val builder = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
             builder.addTarget(pSurf)
             histReader?.surface?.let { builder.addTarget(it) }
+            if (zslRepeatingActive) {
+                rawReader?.surface?.let { builder.addTarget(it) }
+            }
             applyCommonControls(
                 builder, chars, lens, afRegions,
                 forceAutoAfMode = useAutoModeForScan,
@@ -1037,8 +1303,11 @@ class Camera2Controller(
                         request: CaptureRequest,
                         result: TotalCaptureResult
                     ) {
-                        val afState = result.get(CaptureResult.CONTROL_AF_STATE)?.also { latestAfState = it }
-                        result.get(CaptureResult.CONTROL_AE_STATE)?.let { latestAeState = it }
+                        if (zslRepeatingActive) {
+                            zslRingBuffer.onCaptureResult(result)
+                        }
+                        reportLiveExposure(result)
+                        val afState = result.get(CaptureResult.CONTROL_AF_STATE)
                         if (seq != afScanSeq || settled.get()) return
                         if (afState == CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN) {
                             sawActiveScan.set(true)
@@ -1067,7 +1336,24 @@ class Camera2Controller(
                         }
                     }
                 }
-                session.setRepeatingRequest(builder.build(), scanCallback, cb)
+                try {
+                    session.setRepeatingRequest(builder.build(), scanCallback, cb)
+                } catch (_: Throwable) {
+                    if (zslRepeatingActive) {
+                        zslRepeatingActive = false
+                        zslRingBuffer.clear()
+                        val fallbackBuilder = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                            addTarget(pSurf)
+                            histReader?.surface?.let { addTarget(it) }
+                            applyCommonControls(
+                                this, chars, lens, afRegions,
+                                forceAutoAfMode = useAutoModeForScan,
+                                isPreviewRequest = true
+                            )
+                        }
+                        session.setRepeatingRequest(fallbackBuilder.build(), scanCallback, cb)
+                    }
+                }
 
                 val startReq = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                     addTarget(pSurf)
@@ -1094,7 +1380,25 @@ class Camera2Controller(
                     cb
                 )
             } else {
-                session.setRepeatingRequest(builder.build(), baseRepeatingCallback, cb)
+                try {
+                    session.setRepeatingRequest(builder.build(), baseRepeatingCallback, cb)
+                } catch (_: Throwable) {
+                    if (zslRepeatingActive) {
+                        // Graceful fallback if device cannot stream RAW_SENSOR in repeating request
+                        zslRepeatingActive = false
+                        zslRingBuffer.clear()
+                        val fallbackBuilder = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                            addTarget(pSurf)
+                            histReader?.surface?.let { addTarget(it) }
+                            applyCommonControls(
+                                this, chars, lens, afRegions,
+                                forceAutoAfMode = useAutoModeForScan,
+                                isPreviewRequest = true
+                            )
+                        }
+                        session.setRepeatingRequest(fallbackBuilder.build(), baseRepeatingCallback, cb)
+                    }
+                }
                 if (afAction == AfAction.CANCEL_TO_CONTINUOUS && lens.hasAf && manualFocusDistance == null) {
                     val cancelReq = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                         addTarget(pSurf)
@@ -1167,6 +1471,7 @@ class Camera2Controller(
             )
         } else {
             builder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON)
+            builder.set(CaptureRequest.CONTROL_AE_LOCK, aeLocked)
             val maxAe = chars.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
             if (maxAe > 0) {
                 builder.set(
@@ -1174,8 +1479,9 @@ class Camera2Controller(
                     afRegions ?: arrayOf(MeteringRectangle(0, 0, 0, 0, 0))
                 )
             }
-            if (lens.evStep > 0f && abs(evComp) > 0.01f) {
-                val steps = (evComp / lens.evStep).roundToInt().coerceIn(lens.evRange.first, lens.evRange.last)
+            val effectiveEv = (evComp + ettrEvOffset).coerceIn(-4f, 4f)
+            if (lens.evStep > 0f && abs(effectiveEv) > 0.01f) {
+                val steps = (effectiveEv / lens.evStep).roundToInt().coerceIn(lens.evRange.first, lens.evRange.last)
                 builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps)
             } else {
                 builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, 0)
@@ -1218,15 +1524,23 @@ class Camera2Controller(
     }
 
     private fun closeCameraSync() {
+        zslRepeatingActive = false
+        zslRingBuffer.clear()
         runCatching { captureSession?.close() }
         captureSession = null
         runCatching { cameraDevice?.close() }
         cameraDevice = null
         runCatching { jpegReader?.close() }
         jpegReader = null
-        runCatching { rawReader?.close() }
+        runCatching {
+            rawReader?.setOnImageAvailableListener(null, null)
+            rawReader?.close()
+        }
         rawReader = null
-        runCatching { histReader?.close() }
+        runCatching {
+            histReader?.setOnImageAvailableListener(null, null)
+            histReader?.close()
+        }
         histReader = null
         runCatching { previewSurface?.release() }
         previewSurface = null

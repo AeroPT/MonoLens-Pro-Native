@@ -1,0 +1,219 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer RawIn {
+    uint rawPacked[];
+};
+
+layout(std430, binding = 1) readonly buffer AnchorLuma {
+    float anchorLuma[];
+};
+
+layout(std430, binding = 2) readonly buffer CandLuma {
+    float candLuma[];
+};
+
+layout(std430, binding = 3) readonly buffer FlowTiles {
+    vec4 flowTiles[];
+};
+
+layout(std430, binding = 4) buffer AccumColor {
+    vec4 accumColor[]; // r, g, b, wR
+};
+
+layout(std430, binding = 5) buffer AccumWeights {
+    vec2 accumWeights[]; // wG, wB
+};
+
+layout(push_constant) uniform Push {
+    uint rawW;
+    uint rawH;
+    uint outW;
+    uint outH;
+    uint stripY0;
+    uint stripH;
+    uint cfa;
+    uint scale;
+    uint tilesX;
+    uint tilesY;
+    uint isAnchor;
+    float whiteLevel;
+    float anchorWeight;
+    float sigmaLuma;
+    float sigmaSpatial;
+    float pad0;
+    vec4 blackLevel;
+} pc;
+
+float readNormRaw(int x, int y) {
+    int cx = clamp(x, 0, int(pc.rawW) - 1);
+    int cy = clamp(y, 0, int(pc.rawH) - 1);
+    uint idx = uint(cy) * pc.rawW + uint(cx);
+    uint word = rawPacked[idx >> 1u];
+    uint val = ((idx & 1u) == 0u) ? (word & 0xFFFFu) : (word >> 16u);
+    uint subIdx = ((uint(cy) & 1u) << 1u) | (uint(cx) & 1u);
+    float bl = pc.blackLevel[subIdx];
+    float denom = max(1.0, pc.whiteLevel - bl);
+    return clamp((float(val) - bl) / denom, 0.0, 1.4);
+}
+
+// Returns 0=R, 1=G, 2=B
+uint channelFor(int x, int y) {
+    uint cx = uint(clamp(x, 0, int(pc.rawW) - 1)) & 1u;
+    uint cy = uint(clamp(y, 0, int(pc.rawH) - 1)) & 1u;
+    // cfa: 0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR
+    if (pc.cfa == 0u) {
+        if (cy == 0u) return (cx == 0u) ? 0u : 1u;
+        return (cx == 0u) ? 1u : 2u;
+    } else if (pc.cfa == 1u) {
+        if (cy == 0u) return (cx == 0u) ? 1u : 0u;
+        return (cx == 0u) ? 2u : 1u;
+    } else if (pc.cfa == 2u) {
+        if (cy == 0u) return (cx == 0u) ? 1u : 2u;
+        return (cx == 0u) ? 0u : 1u;
+    } else {
+        if (cy == 0u) return (cx == 0u) ? 2u : 1u;
+        return (cx == 0u) ? 1u : 0u;
+    }
+}
+
+float sampleQuadLuma(bool isAnchorBuf, float rawX, float rawY) {
+    uint qw = max(1u, pc.rawW / 2u);
+    uint qh = max(1u, pc.rawH / 2u);
+    float fx = clamp(rawX * 0.5 - 0.25, 0.0, float(qw - 1u));
+    float fy = clamp(rawY * 0.5 - 0.25, 0.0, float(qh - 1u));
+    int x0 = int(floor(fx));
+    int y0 = int(floor(fy));
+    int x1 = min(x0 + 1, int(qw) - 1);
+    int y1 = min(y0 + 1, int(qh) - 1);
+    float tx = fx - float(x0);
+    float ty = fy - float(y0);
+
+    uint i00 = uint(y0) * qw + uint(x0);
+    uint i10 = uint(y0) * qw + uint(x1);
+    uint i01 = uint(y1) * qw + uint(x0);
+    uint i11 = uint(y1) * qw + uint(x1);
+
+    float v00 = isAnchorBuf ? anchorLuma[i00] : candLuma[i00];
+    float v10 = isAnchorBuf ? anchorLuma[i10] : candLuma[i10];
+    float v01 = isAnchorBuf ? anchorLuma[i01] : candLuma[i01];
+    float v11 = isAnchorBuf ? anchorLuma[i11] : candLuma[i11];
+    return mix(mix(v00, v10, tx), mix(v01, v11, tx), ty);
+}
+
+vec3 sampleTileFlow(float rawX, float rawY) {
+    float ftX = clamp((rawX - 15.5) / 32.0, 0.0, float(pc.tilesX - 1u));
+    float ftY = clamp((rawY - 15.5) / 32.0, 0.0, float(pc.tilesY - 1u));
+    int x0 = int(floor(ftX));
+    int y0 = int(floor(ftY));
+    int x1 = min(x0 + 1, int(pc.tilesX) - 1);
+    int y1 = min(y0 + 1, int(pc.tilesY) - 1);
+    float tx = ftX - float(x0);
+    float ty = ftY - float(y0);
+
+    vec4 f00 = flowTiles[uint(y0) * pc.tilesX + uint(x0)];
+    vec4 f10 = flowTiles[uint(y0) * pc.tilesX + uint(x1)];
+    vec4 f01 = flowTiles[uint(y1) * pc.tilesX + uint(x0)];
+    vec4 f11 = flowTiles[uint(y1) * pc.tilesX + uint(x1)];
+
+    vec2 uv = mix(mix(f00.xy, f10.xy, tx), mix(f01.xy, f11.xy, tx), ty) * 2.0;
+    float conf = min(min(f00.z, f10.z), min(f01.z, f11.z));
+    return vec3(uv, conf);
+}
+
+void main() {
+    uint ox = gl_GlobalInvocationID.x;
+    uint oyLocal = gl_GlobalInvocationID.y;
+    if (ox >= pc.outW || oyLocal >= pc.stripH) return;
+
+    uint oy = pc.stripY0 + oyLocal;
+    if (oy >= pc.outH) return;
+
+    uint outIdx = oyLocal * pc.outW + ox;
+
+    float rx = (float(ox) + 0.5) / float(pc.scale) - 0.5;
+    float ry = (float(oy) + 0.5) / float(pc.scale) - 0.5;
+
+    float sx = rx;
+    float sy = ry;
+    float rw = pc.anchorWeight;
+
+    if (pc.isAnchor == 0u) {
+        vec3 fc = sampleTileFlow(rx, ry);
+        if (fc.z < 0.05) return;
+        sx = rx + fc.x;
+        sy = ry + fc.y;
+        float aL = sampleQuadLuma(true, rx, ry);
+        float cL = sampleQuadLuma(false, sx, sy);
+        float diff = abs(cL - aL);
+        rw = fc.z * exp(-(diff * diff) / (2.0 * pc.sigmaLuma * pc.sigmaLuma));
+        if (rw < 0.015) return;
+    }
+
+    float invTwoSig2 = 1.0 / (2.0 * pc.sigmaSpatial * pc.sigmaSpatial);
+    float addR = 0.0, addG = 0.0, addB = 0.0;
+    float wR = 0.0, wG = 0.0, wB = 0.0;
+
+    if (pc.scale == 1u) {
+        int cx = int(round(sx));
+        int cy = int(round(sy));
+        for (int dy = -1; dy <= 1; ++dy) {
+            int iy = cy + dy;
+            float fy = float(iy) - sy;
+            for (int dx = -1; dx <= 1; ++dx) {
+                int ix = cx + dx;
+                float fx = float(ix) - sx;
+                float d2 = fx * fx + fy * fy;
+                float kw = exp(-d2 * invTwoSig2) * rw;
+                float val = readNormRaw(ix, iy);
+                uint ch = channelFor(ix, iy);
+                if (ch == 0u) {
+                    addR += val * kw;
+                    wR += kw;
+                } else if (ch == 1u) {
+                    addG += val * kw;
+                    wG += kw;
+                } else {
+                    addB += val * kw;
+                    wB += kw;
+                }
+            }
+        }
+    } else {
+        int fx0 = int(floor(sx)) - 1;
+        int fy0 = int(floor(sy)) - 1;
+        for (int dy = 0; dy < 4; ++dy) {
+            int iy = fy0 + dy;
+            float fy = float(iy) - sy;
+            for (int dx = 0; dx < 4; ++dx) {
+                int ix = fx0 + dx;
+                float fx = float(ix) - sx;
+                float d2 = fx * fx + fy * fy;
+                float kw = exp(-d2 * invTwoSig2) * rw;
+                float val = readNormRaw(ix, iy);
+                uint ch = channelFor(ix, iy);
+                if (ch == 0u) {
+                    addR += val * kw;
+                    wR += kw;
+                } else if (ch == 1u) {
+                    addG += val * kw;
+                    wG += kw;
+                } else {
+                    addB += val * kw;
+                    wB += kw;
+                }
+            }
+        }
+    }
+
+    if (pc.isAnchor != 0u) {
+        accumColor[outIdx] = vec4(addR, addG, addB, wR);
+        accumWeights[outIdx] = vec2(wG, wB);
+    } else {
+        vec4 cPrev = accumColor[outIdx];
+        vec2 wPrev = accumWeights[outIdx];
+        accumColor[outIdx] = vec4(cPrev.x + addR, cPrev.y + addG, cPrev.z + addB, cPrev.w + wR);
+        accumWeights[outIdx] = vec2(wPrev.x + wG, wPrev.y + wB);
+    }
+}

@@ -2,6 +2,7 @@ package com.monolens.nativepro.data
 
 import android.content.Context
 import com.monolens.nativepro.i18n.AppLang
+import com.monolens.nativepro.model.AspectRatioMode
 import com.monolens.nativepro.model.BwColorFilterId
 import com.monolens.nativepro.model.CaptureMode
 import com.monolens.nativepro.model.CurvePoint
@@ -10,7 +11,11 @@ import com.monolens.nativepro.model.FilmRecipe
 import com.monolens.nativepro.model.FilterSettings
 import com.monolens.nativepro.model.FocusMode
 import com.monolens.nativepro.model.GridMode
+import com.monolens.nativepro.model.LevelMode
+import com.monolens.nativepro.model.LevelThickness
+import com.monolens.nativepro.model.MfsrScale
 import com.monolens.nativepro.model.PeakingColorId
+import com.monolens.nativepro.model.ScopeMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -69,11 +74,69 @@ class PrefsStore(context: Context) {
             .apply()
     }
 
-    fun loadLevelEnabled(): Boolean = prefs.getBoolean("level_enabled", true)
-    fun saveLevelEnabled(v: Boolean) = prefs.edit().putBoolean("level_enabled", v).apply()
+    fun loadLevelMode(): LevelMode {
+        val saved = prefs.getString("level_mode", null)
+        if (saved != null) return LevelMode.fromId(saved)
+        return if (prefs.getBoolean("level_enabled", true)) LevelMode.CLASSIC else LevelMode.OFF
+    }
 
-    fun loadHistogramEnabled(): Boolean = prefs.getBoolean("histogram_enabled", true)
-    fun saveHistogramEnabled(v: Boolean) = prefs.edit().putBoolean("histogram_enabled", v).apply()
+    fun saveLevelMode(mode: LevelMode) {
+        prefs.edit()
+            .putString("level_mode", mode.id)
+            .putBoolean("level_enabled", mode != LevelMode.OFF)
+            .apply()
+    }
+
+    fun loadLevelThickness(): LevelThickness =
+        LevelThickness.fromId(prefs.getString("level_thickness", LevelThickness.MEDIUM.id))
+
+    fun saveLevelThickness(thickness: LevelThickness) {
+        prefs.edit().putString("level_thickness", thickness.id).apply()
+    }
+
+    fun loadHistogramEnabled(): Boolean = loadScopeMode() != ScopeMode.OFF
+    fun saveHistogramEnabled(v: Boolean) {
+        saveScopeMode(if (v) ScopeMode.HISTOGRAM else ScopeMode.OFF)
+    }
+
+    fun loadScopeMode(): ScopeMode {
+        val saved = prefs.getString("scope_mode", null)
+        if (saved != null) return ScopeMode.fromId(saved)
+        return if (prefs.getBoolean("histogram_enabled", true)) ScopeMode.HISTOGRAM else ScopeMode.OFF
+    }
+
+    fun saveScopeMode(mode: ScopeMode) {
+        prefs.edit()
+            .putString("scope_mode", mode.id)
+            .putBoolean("histogram_enabled", mode != ScopeMode.OFF)
+            .apply()
+    }
+
+    fun loadEttrEnabled(): Boolean = prefs.getBoolean("ettr_enabled", false)
+    fun saveEttrEnabled(enabled: Boolean) = prefs.edit().putBoolean("ettr_enabled", enabled).apply()
+
+    fun loadMfsrScale(): MfsrScale =
+        MfsrScale.fromId(prefs.getString("mfsr_scale", MfsrScale.SCALE_1X.id))
+
+    fun saveMfsrScale(scale: MfsrScale) =
+        prefs.edit().putString("mfsr_scale", scale.id).apply()
+
+    fun loadZslAutoProcess(): Boolean = prefs.getBoolean("zsl_auto_process", false)
+    fun saveZslAutoProcess(enabled: Boolean) =
+        prefs.edit().putBoolean("zsl_auto_process", enabled).apply()
+
+    fun loadGpsEnabled(): Boolean = prefs.getBoolean("gps_enabled", true)
+    fun saveGpsEnabled(v: Boolean) = prefs.edit().putBoolean("gps_enabled", v).apply()
+
+    fun loadAspectRatio(): AspectRatioMode =
+        AspectRatioMode.fromId(prefs.getString("aspect_ratio", AspectRatioMode.RATIO_4_3.id))
+
+    fun saveAspectRatio(mode: AspectRatioMode) {
+        prefs.edit().putString("aspect_ratio", mode.id).apply()
+    }
+
+    fun loadAutoExport(): Boolean = prefs.getBoolean("auto_export", false)
+    fun saveAutoExport(enabled: Boolean) = prefs.edit().putBoolean("auto_export", enabled).apply()
 
     fun loadGridMode(): GridMode =
         GridMode.fromId(prefs.getString("grid_mode", GridMode.GRID_3X3.id))
@@ -90,6 +153,13 @@ class PrefsStore(context: Context) {
 
     fun loadPeakingIntensity(): Float = prefs.getFloat("peaking_intensity", 55f).coerceIn(10f, 100f)
     fun savePeakingIntensity(v: Float) = prefs.edit().putFloat("peaking_intensity", v).apply()
+
+    fun loadPeakingSensitivity(): Float {
+        val fallback = if (prefs.contains("peaking_intensity")) loadPeakingIntensity() else 55f
+        return prefs.getFloat("peaking_sensitivity", fallback).coerceIn(10f, 100f)
+    }
+
+    fun savePeakingSensitivity(v: Float) = prefs.edit().putFloat("peaking_sensitivity", v).apply()
 
     fun loadZebrasEnabled(): Boolean = prefs.getBoolean("zebras", false)
     fun saveZebrasEnabled(v: Boolean) = prefs.edit().putBoolean("zebras", v).apply()

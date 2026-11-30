@@ -1,0 +1,117 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer AnchorRaw {
+    uint anchorPacked[];
+};
+
+layout(std430, binding = 1) readonly buffer CandRaw {
+    uint candPacked[];
+};
+
+layout(std430, binding = 2) readonly buffer FlowTiles {
+    vec4 flowTiles[];
+};
+
+layout(std430, binding = 3) buffer BayerAccum {
+    vec2 accum[];
+};
+
+layout(push_constant) uniform Push {
+    uint rawW;
+    uint rawH;
+    uint tilesX;
+    uint tilesY;
+    uint isAnchor;
+    float whiteLevel;
+    float anchorWeight;
+    float pad0;
+    vec4 blackLevel;
+} pc;
+
+float readAnchorRaw(uint x, uint y) {
+    uint idx = y * pc.rawW + x;
+    uint word = anchorPacked[idx >> 1u];
+    uint val = ((idx & 1u) == 0u) ? (word & 0xFFFFu) : (word >> 16u);
+    return float(val);
+}
+
+float readCandRaw(int x, int y, int px, int py) {
+    // Clamp strictly while preserving Bayer subplane parity (px, py)
+    int cx = clamp(x, px, int(pc.rawW) - 2 + px);
+    int cy = clamp(y, py, int(pc.rawH) - 2 + py);
+    uint idx = uint(cy) * pc.rawW + uint(cx);
+    uint word = candPacked[idx >> 1u];
+    uint val = ((idx & 1u) == 0u) ? (word & 0xFFFFu) : (word >> 16u);
+    return float(val);
+}
+
+vec3 sampleTileFlow(float rawX, float rawY) {
+    // Each quad-luma tile covers 32x32 RAW pixels centered at (tx*32 + 16, ty*32 + 16)
+    float ftX = clamp((rawX - 15.5) / 32.0, 0.0, float(pc.tilesX - 1u));
+    float ftY = clamp((rawY - 15.5) / 32.0, 0.0, float(pc.tilesY - 1u));
+    int x0 = int(floor(ftX));
+    int y0 = int(floor(ftY));
+    int x1 = min(x0 + 1, int(pc.tilesX) - 1);
+    int y1 = min(y0 + 1, int(pc.tilesY) - 1);
+    float tx = ftX - float(x0);
+    float ty = ftY - float(y0);
+
+    vec4 f00 = flowTiles[uint(y0) * pc.tilesX + uint(x0)];
+    vec4 f10 = flowTiles[uint(y0) * pc.tilesX + uint(x1)];
+    vec4 f01 = flowTiles[uint(y1) * pc.tilesX + uint(x0)];
+    vec4 f11 = flowTiles[uint(y1) * pc.tilesX + uint(x1)];
+
+    vec2 uv = mix(mix(f00.xy, f10.xy, tx), mix(f01.xy, f11.xy, tx), ty) * 2.0;
+    float conf = min(min(f00.z, f10.z), min(f01.z, f11.z));
+    return vec3(uv, conf);
+}
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    if (x >= pc.rawW || y >= pc.rawH) return;
+
+    uint idx = y * pc.rawW + x;
+    float aVal = readAnchorRaw(x, y);
+
+    if (pc.isAnchor != 0u) {
+        accum[idx] = vec2(aVal * pc.anchorWeight, pc.anchorWeight);
+        return;
+    }
+
+    vec3 fc = sampleTileFlow(float(x), float(y));
+    float conf = fc.z;
+    if (conf < 0.05) return;
+
+    int px = int(x & 1u);
+    int py = int(y & 1u);
+    float sx = float(x) + fc.x;
+    float sy = float(y) + fc.y;
+
+    // Bilinear interpolation strictly within the same Bayer CFA subplane (step = 2)
+    int cx0 = int(floor((sx - float(px)) * 0.5)) * 2 + px;
+    int cy0 = int(floor((sy - float(py)) * 0.5)) * 2 + py;
+    float tx = clamp((sx - float(cx0)) * 0.5, 0.0, 1.0);
+    float ty = clamp((sy - float(cy0)) * 0.5, 0.0, 1.0);
+
+    float v00 = readCandRaw(cx0,      cy0,      px, py);
+    float v10 = readCandRaw(cx0 + 2,  cy0,      px, py);
+    float v01 = readCandRaw(cx0,      cy0 + 2,  px, py);
+    float v11 = readCandRaw(cx0 + 2,  cy0 + 2,  px, py);
+    float cVal = mix(mix(v00, v10, tx), mix(v01, v11, tx), ty);
+
+    uint subIdx = (uint(py) << 1u) | uint(px);
+    float bl = pc.blackLevel[subIdx];
+    float denom = max(1.0, pc.whiteLevel - bl);
+    float normA = clamp((aVal - bl) / denom, 0.0, 1.2);
+    float diff = abs(cVal - aVal) / denom;
+    float sigma = 0.020 + 0.085 * sqrt(normA);
+    float rw = conf * exp(-(diff * diff) / (2.0 * sigma * sigma));
+
+    if (rw > 0.01) {
+        vec2 prev = accum[idx];
+        accum[idx] = vec2(prev.x + cVal * rw, prev.y + rw);
+    }
+}

@@ -23,13 +23,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
@@ -53,10 +56,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monolens.nativepro.i18n.AppStrings
+import com.monolens.nativepro.model.AspectRatioMode
 import com.monolens.nativepro.model.CaptureMode
 import com.monolens.nativepro.model.FocusMode
 import com.monolens.nativepro.model.GridMode
+import com.monolens.nativepro.model.LevelMode
+import com.monolens.nativepro.model.LevelThickness
+import com.monolens.nativepro.model.MfsrScale
 import com.monolens.nativepro.model.PeakingColorId
+import com.monolens.nativepro.model.ScopeMode
+import com.monolens.nativepro.ui.theme.MonoEmerald
 import com.monolens.nativepro.ui.theme.MonoRed
 import com.monolens.nativepro.ui.theme.MonoYellow
 import com.monolens.nativepro.ui.theme.MonoZinc800
@@ -91,6 +100,7 @@ fun TopHudBar(
         CaptureMode.FAST -> strings.fastPill
         CaptureMode.STREAM_4K -> strings.stream4kPill
         CaptureMode.SENSOR_MAX -> strings.sensorMaxPill
+        CaptureMode.ZSL_RAW -> strings.zslRawPill
     }
 
     Row(
@@ -137,9 +147,10 @@ fun TopHudBar(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
+                val showDng = captureDng || captureMode == CaptureMode.ZSL_RAW
                 Text(
-                    text = if (captureDng) "DNG" else "JPG",
-                    color = if (captureDng) MonoYellow else Color.White.copy(alpha = 0.55f),
+                    text = if (showDng) "DNG" else "JPG",
+                    color = if (showDng) MonoYellow else Color.White.copy(alpha = 0.55f),
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -298,17 +309,32 @@ fun QuickSettingsPanel(
     visible: Boolean,
     captureMode: CaptureMode,
     captureDng: Boolean,
+    aspectRatio: AspectRatioMode,
     timerSeconds: Int,
     gridMode: GridMode,
-    levelEnabled: Boolean,
-    histogramEnabled: Boolean,
+    levelMode: LevelMode,
+    levelThickness: LevelThickness,
+    scopeMode: ScopeMode,
+    ettrEnabled: Boolean,
+    mfsrScale: MfsrScale,
+    mfsrEngineLabel: String,
+    zslAutoProcess: Boolean,
+    gpsActive: Boolean,
+    autoExportEnabled: Boolean,
     strings: AppStrings,
     onSelectCaptureMode: (CaptureMode) -> Unit,
     onSetCaptureDng: (Boolean) -> Unit,
+    onSelectAspectRatio: (AspectRatioMode) -> Unit,
     onSelectTimer: (Int) -> Unit,
     onSelectGrid: (GridMode) -> Unit,
-    onToggleLevel: () -> Unit,
-    onToggleHistogram: () -> Unit,
+    onSelectLevel: (LevelMode) -> Unit,
+    onSelectLevelThickness: (LevelThickness) -> Unit,
+    onSelectScopeMode: (ScopeMode) -> Unit,
+    onToggleEttr: () -> Unit,
+    onSelectMfsrScale: (MfsrScale) -> Unit,
+    onToggleZslAutoProcess: () -> Unit,
+    onToggleGps: () -> Unit,
+    onToggleAutoExport: () -> Unit,
     onToggleLang: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -365,6 +391,7 @@ fun QuickSettingsPanel(
                         indication = null,
                         onClick = {}
                     )
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -399,45 +426,110 @@ fun QuickSettingsPanel(
                     }
                 }
 
-                // 1. Capture Engine (FAST | 4K | PRO MAX)
+                // 1. Capture Engine (FAST | 4K | PRO | ZSL RAW)
                 SectionBlock(title = strings.captureShortLabel.uppercase()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val modes = listOf(
-                            CaptureMode.FAST to strings.fastPill,
-                            CaptureMode.STREAM_4K to strings.stream4kPill,
-                            CaptureMode.SENSOR_MAX to strings.sensorMaxPill
-                        )
-                        modes.forEach { (mode, label) ->
-                            SegmentOption(
-                                label = label,
-                                selected = captureMode == mode,
-                                highlightColor = MonoYellow,
-                                onClick = { onSelectCaptureMode(mode) },
-                                modifier = Modifier.weight(1f)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            val modes = listOf(
+                                CaptureMode.FAST to strings.fastPill,
+                                CaptureMode.STREAM_4K to strings.stream4kPill,
+                                CaptureMode.SENSOR_MAX to strings.sensorMaxPill,
+                                CaptureMode.ZSL_RAW to strings.zslRawPill
                             )
+                            modes.forEach { (mode, label) ->
+                                SegmentOption(
+                                    label = label,
+                                    selected = captureMode == mode,
+                                    highlightColor = MonoYellow,
+                                    onClick = { onSelectCaptureMode(mode) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = captureMode == CaptureMode.ZSL_RAW) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = strings.zslScaleLabel.uppercase(),
+                                        color = Color.Gray,
+                                        fontSize = 9.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(end = 3.dp)
+                                    )
+                                    listOf(
+                                        MfsrScale.SCALE_1X to strings.zslScale1xShort,
+                                        MfsrScale.SCALE_2X to strings.zslScale2xShort
+                                    ).forEach { (sc, label) ->
+                                        SegmentOption(
+                                            label = label,
+                                            selected = mfsrScale == sc,
+                                            highlightColor = MonoYellow,
+                                            onClick = { onSelectMfsrScale(sc) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(MonoZinc800.copy(alpha = 0.56f))
+                                        .border(1.dp, MonoYellow.copy(alpha = 0.25f), RoundedCornerShape(9.dp))
+                                        .clickable { onToggleZslAutoProcess() }
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${strings.zslAutoProcessLabel} · $mfsrEngineLabel",
+                                        color = Color.LightGray,
+                                        fontSize = 9.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Text(
+                                        text = if (zslAutoProcess) strings.onLabel else strings.offLabel,
+                                        color = if (zslAutoProcess) MonoYellow else Color.Gray,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
                 // 2. Output Format (JPG B&W | B&W + DNG)
                 SectionBlock(title = strings.formatLabel.uppercase()) {
+                    val effectiveDng = captureDng || captureMode == CaptureMode.ZSL_RAW
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         SegmentOption(
                             label = strings.jpgBw,
-                            selected = !captureDng,
+                            selected = !effectiveDng,
                             highlightColor = Color.White,
-                            onClick = { onSetCaptureDng(false) },
+                            onClick = { if (captureMode != CaptureMode.ZSL_RAW) onSetCaptureDng(false) },
                             modifier = Modifier.weight(1f)
                         )
                         SegmentOption(
                             label = strings.bwPlusDng,
-                            selected = captureDng,
+                            selected = effectiveDng,
                             highlightColor = MonoYellow,
                             onClick = { onSetCaptureDng(true) },
                             modifier = Modifier.weight(1f)
@@ -445,7 +537,25 @@ fun QuickSettingsPanel(
                     }
                 }
 
-                // 3. Timer (OFF | 3s | 10s)
+                // 3. Aspect Ratio (4:3 | 3:2 | 1:1 | 16:9 | XPAN)
+                SectionBlock(title = strings.aspectRatioLabel.uppercase()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        AspectRatioMode.entries.forEach { ratioMode ->
+                            SegmentOption(
+                                label = ratioMode.label,
+                                selected = aspectRatio == ratioMode,
+                                highlightColor = if (ratioMode != AspectRatioMode.RATIO_4_3) MonoYellow else Color.White,
+                                onClick = { onSelectAspectRatio(ratioMode) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                // 4. Timer (OFF | 3s | 10s)
                 SectionBlock(title = strings.timerLabel.uppercase()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -488,37 +598,165 @@ fun QuickSettingsPanel(
                     }
                 }
 
+                // 5. Digital Horizon Level (OFF | BARRA | SONY | HASSEL) + Stroke Weight
+                SectionBlock(title = strings.levelLabel.uppercase()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            val levelItems = listOf(
+                                LevelMode.OFF to strings.offLabel,
+                                LevelMode.CLASSIC to strings.levelClassicShort,
+                                LevelMode.SONY to strings.levelSonyShort,
+                                LevelMode.HASSELBLAD to strings.levelHasselShort
+                            )
+                            levelItems.forEach { (lMode, label) ->
+                                SegmentOption(
+                                    label = label,
+                                    selected = levelMode == lMode,
+                                    highlightColor = if (lMode != LevelMode.OFF) MonoYellow else Color.White,
+                                    onClick = { onSelectLevel(lMode) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = levelMode != LevelMode.OFF) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = strings.levelThicknessLabel.uppercase(),
+                                    color = Color.Gray,
+                                    fontSize = 9.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.6.sp,
+                                    modifier = Modifier.padding(end = 2.dp)
+                                )
+                                val weightItems = listOf(
+                                    Triple(LevelThickness.THIN, strings.levelThin, 1.1f),
+                                    Triple(LevelThickness.MEDIUM, strings.levelMedium, 2.2f),
+                                    Triple(LevelThickness.BOLD, strings.levelBold, 3.6f)
+                                )
+                                weightItems.forEach { (thickness, label, barDp) ->
+                                    val selected = levelThickness == thickness
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                if (selected) MonoYellow.copy(alpha = 0.14f)
+                                                else MonoZinc800.copy(alpha = 0.56f)
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (selected) MonoYellow.copy(alpha = 0.72f)
+                                                else Color.White.copy(alpha = 0.07f),
+                                                RoundedCornerShape(8.dp)
+                                            )
+                                            .clickable { onSelectLevelThickness(thickness) }
+                                            .padding(vertical = 6.dp, horizontal = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(12.dp)
+                                                .height(barDp.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(if (selected) MonoYellow else Color.LightGray.copy(alpha = 0.85f))
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = label,
+                                            color = if (selected) MonoYellow else Color.LightGray,
+                                            fontSize = 10.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 6. Scope Selector (OFF | HIST | WAVE)
+                SectionBlock(title = strings.scopeLabel.uppercase()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val scopeItems = listOf(
+                            ScopeMode.OFF to strings.offLabel,
+                            ScopeMode.HISTOGRAM to strings.scopeHistShort,
+                            ScopeMode.WAVEFORM to strings.scopeWaveShort
+                        )
+                        scopeItems.forEach { (sMode, label) ->
+                            SegmentOption(
+                                label = label,
+                                selected = scopeMode == sMode,
+                                highlightColor = if (sMode != ScopeMode.OFF) MonoYellow else Color.White,
+                                onClick = { onSelectScopeMode(sMode) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
                 HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
 
-                // 5. Viewfinder Tool Tiles (Level | Histogram | Language)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ToolTile(
-                        icon = Icons.Default.Straighten,
-                        label = strings.levelLabel,
-                        valueText = if (levelEnabled) strings.onLabel else strings.offLabel,
-                        active = levelEnabled,
-                        onClick = onToggleLevel,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ToolTile(
-                        icon = Icons.Default.Equalizer,
-                        label = strings.histogramLabel,
-                        valueText = if (histogramEnabled) strings.onLabel else strings.offLabel,
-                        active = histogramEnabled,
-                        onClick = onToggleHistogram,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ToolTile(
-                        icon = Icons.Default.Language,
-                        label = strings.languageLabel,
-                        valueText = strings.langPill,
-                        active = false,
-                        onClick = onToggleLang,
-                        modifier = Modifier.weight(1f)
-                    )
+                // 7. Viewfinder Tool Tiles (2x2 Grid: ETTR | GPS / Auto-Export | Language)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ToolTile(
+                            icon = Icons.Default.BrightnessHigh,
+                            label = strings.ettrLabel,
+                            valueText = if (ettrEnabled) strings.onLabel else strings.offLabel,
+                            active = ettrEnabled,
+                            activeColor = MonoEmerald,
+                            onClick = onToggleEttr,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ToolTile(
+                            icon = Icons.Default.LocationOn,
+                            label = strings.gpsLabel,
+                            valueText = if (gpsActive) strings.onLabel else strings.offLabel,
+                            active = gpsActive,
+                            onClick = onToggleGps,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ToolTile(
+                            icon = Icons.Default.SaveAlt,
+                            label = strings.autoExportLabel,
+                            valueText = if (autoExportEnabled) strings.onLabel else strings.offLabel,
+                            active = autoExportEnabled,
+                            onClick = onToggleAutoExport,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ToolTile(
+                            icon = Icons.Default.Language,
+                            label = strings.languageLabel,
+                            valueText = strings.langPill,
+                            active = false,
+                            onClick = onToggleLang,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 // Subtle swipe-up handle
@@ -599,16 +837,17 @@ private fun ToolTile(
     label: String,
     valueText: String,
     active: Boolean,
+    activeColor: Color = MonoYellow,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(11.dp))
-            .background(if (active) MonoYellow.copy(alpha = 0.14f) else MonoZinc800.copy(alpha = 0.72f))
+            .background(if (active) activeColor.copy(alpha = 0.14f) else MonoZinc800.copy(alpha = 0.72f))
             .border(
                 1.dp,
-                if (active) MonoYellow.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.08f),
+                if (active) activeColor.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.08f),
                 RoundedCornerShape(11.dp)
             )
             .clickable { onClick() }
@@ -619,7 +858,7 @@ private fun ToolTile(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) MonoYellow else Color.LightGray,
+            tint = if (active) activeColor else Color.LightGray,
             modifier = Modifier.size(16.dp)
         )
         Text(
@@ -632,7 +871,7 @@ private fun ToolTile(
         )
         Text(
             text = valueText,
-            color = if (active) MonoYellow else Color.White,
+            color = if (active) activeColor else Color.White,
             fontSize = 10.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,

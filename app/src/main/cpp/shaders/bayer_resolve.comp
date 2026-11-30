@@ -1,0 +1,36 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer BayerAccum {
+    vec2 accum[];
+};
+
+layout(std430, binding = 1) writeonly buffer OutRaw {
+    uint outRawPacked[];
+};
+
+layout(push_constant) uniform Push {
+    uint rawW;
+    uint rawH;
+    uint pairW;
+    uint reserved;
+} pc;
+
+uint resolvePixel(uint x, uint y) {
+    uint cx = min(x, pc.rawW - 1u);
+    vec2 aw = accum[y * pc.rawW + cx];
+    float v = aw.x / max(aw.y, 1e-4);
+    return uint(clamp(round(v), 0.0, 65535.0));
+}
+
+void main() {
+    uint xPair = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    if (xPair >= pc.pairW || y >= pc.rawH) return;
+
+    uint x0 = xPair * 2u;
+    uint p0 = resolvePixel(x0, y);
+    uint p1 = (x0 + 1u < pc.rawW) ? resolvePixel(x0 + 1u, y) : 0u;
+    outRawPacked[y * pc.pairW + xPair] = (p1 << 16u) | p0;
+}

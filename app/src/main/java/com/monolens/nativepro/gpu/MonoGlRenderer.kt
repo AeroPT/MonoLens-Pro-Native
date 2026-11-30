@@ -7,6 +7,8 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import com.monolens.nativepro.math.CurveMath
+import com.monolens.nativepro.model.AspectFrameMath
+import com.monolens.nativepro.model.AspectRatioMode
 import com.monolens.nativepro.model.BwFilters
 import com.monolens.nativepro.model.FilterSettings
 import com.monolens.nativepro.model.PeakingColorId
@@ -15,6 +17,8 @@ import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 class MonoGlRenderer(
     private val onRequestRender: () -> Unit,
@@ -71,6 +75,9 @@ class MonoGlRenderer(
     private var peakingIntensity = 55f
 
     @Volatile
+    private var peakingSensitivity = 55f
+
+    @Volatile
     private var zebrasEnabled = false
 
     @Volatile
@@ -103,6 +110,18 @@ class MonoGlRenderer(
     @Volatile
     private var frameAvailable = false
 
+    @Volatile
+    private var aspectRatioMode = AspectRatioMode.RATIO_4_3
+
+    @Volatile
+    private var isDeviceLandscape = false
+
+    @Volatile
+    private var topInsetPx = 0
+
+    @Volatile
+    private var bottomInsetPx = 0
+
     private val pendingSnapshots = ConcurrentLinkedQueue<SnapshotRequest>()
 
     fun updateFilterSettings(settings: FilterSettings) {
@@ -112,15 +131,30 @@ class MonoGlRenderer(
         onRequestRender()
     }
 
+    fun updateFraming(
+        mode: AspectRatioMode,
+        isLandscape: Boolean,
+        topInset: Int,
+        bottomInset: Int
+    ) {
+        aspectRatioMode = mode
+        isDeviceLandscape = isLandscape
+        topInsetPx = topInset.coerceAtLeast(0)
+        bottomInsetPx = bottomInset.coerceAtLeast(0)
+        onRequestRender()
+    }
+
     fun updateAssist(
         peaking: Boolean,
         color: PeakingColorId,
         intensity: Float,
+        sensitivity: Float,
         zebras: Boolean
     ) {
         peakingEnabled = peaking
         peakingColor = color
         peakingIntensity = intensity
+        peakingSensitivity = sensitivity
         zebrasEnabled = zebras
         onRequestRender()
     }
@@ -245,22 +279,44 @@ class MonoGlRenderer(
             req.onResult(snapPair.first, snapPair.second)
         }
 
+        val frame = AspectFrameMath.computeScreenFrame(
+            containerW = viewWidth,
+            containerH = viewHeight,
+            topInsetPx = topInsetPx,
+            bottomInsetPx = bottomInsetPx,
+            mode = aspectRatioMode,
+            isLandscape = isDeviceLandscape
+        )
+        val glY = (viewHeight - (frame.top + frame.height)).coerceAtLeast(0)
+
+        // Clear full screen surface to pure black so matte surround outside active aspect frame is crisp
+        GLES30.glViewport(0, 0, viewWidth, viewHeight)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+
         drawScene(
-            targetW = viewWidth,
-            targetH = viewHeight,
+            vpX = frame.left,
+            vpY = glY,
+            targetW = frame.width,
+            targetH = frame.height,
+            clearTarget = false,
             passthrough = false,
             disableOverlays = false
         )
     }
 
     private fun drawScene(
+        vpX: Int,
+        vpY: Int,
         targetW: Int,
         targetH: Int,
+        clearTarget: Boolean,
         passthrough: Boolean,
         disableOverlays: Boolean
     ) {
-        GLES30.glViewport(0, 0, targetW, targetH)
-        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        GLES30.glViewport(vpX, vpY, targetW, targetH)
+        if (clearTarget) {
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        }
         GLES30.glUseProgram(programId)
 
         buildCamUvMatrix(targetW, targetH, camMatrix)
@@ -286,7 +342,7 @@ class MonoGlRenderer(
         val showPeak = !disableOverlays && peakingEnabled
         val showZebras = !disableOverlays && zebrasEnabled
         GLES30.glUniform1i(uPeakingEnabledLoc, if (showPeak) 1 else 0)
-        GLES30.glUniform1f(uPeakThresholdLoc, MonoShaders.computePeakThresholdSq(peakingIntensity))
+        GLES30.glUniform1f(uPeakThresholdLoc, MonoShaders.computePeakThresholdSq(peakingSensitivity))
         GLES30.glUniform3f(uPeakColorLoc, peakingColor.r, peakingColor.g, peakingColor.b)
         GLES30.glUniform1f(uPeakAlphaLoc, MonoShaders.computePeakAlpha(peakingIntensity))
         GLES30.glUniform1i(uZebrasEnabledLoc, if (showZebras) 1 else 0)
@@ -352,8 +408,22 @@ class MonoGlRenderer(
     }
 
     private fun renderSnapshotFbo(includeOriginalColor: Boolean, scale: Float): Pair<Bitmap, Bitmap?> {
-        val outW = (viewWidth * scale).toInt().coerceAtLeast(320)
-        val outH = (viewHeight * scale).toInt().coerceAtLeast(320)
+        val frame = AspectFrameMath.computeScreenFrame(
+            containerW = viewWidth,
+            containerH = viewHeight,
+            topInsetPx = topInsetPx,
+            bottomInsetPx = bottomInsetPx,
+            mode = aspectRatioMode,
+            isLandscape = isDeviceLandscape
+        )
+        var outW = (frame.width * scale).roundToInt().coerceAtLeast(2)
+        var outH = (frame.height * scale).roundToInt().coerceAtLeast(2)
+        val maxSide = max(outW, outH)
+        if (maxSide < 320) {
+            val up = 320f / maxSide.toFloat()
+            outW = (outW * up).roundToInt().coerceAtLeast(2)
+            outH = (outH * up).roundToInt().coerceAtLeast(2)
+        }
 
         val fboIds = IntArray(1)
         val texIds = IntArray(1)
@@ -386,12 +456,12 @@ class MonoGlRenderer(
             0
         )
 
-        drawScene(outW, outH, passthrough = false, disableOverlays = true)
+        drawScene(0, 0, outW, outH, clearTarget = true, passthrough = false, disableOverlays = true)
         val bwBmp = readFboBitmap(outW, outH)
 
         var origBmp: Bitmap? = null
         if (includeOriginalColor) {
-            drawScene(outW, outH, passthrough = true, disableOverlays = true)
+            drawScene(0, 0, outW, outH, clearTarget = true, passthrough = true, disableOverlays = true)
             origBmp = readFboBitmap(outW, outH)
         }
 

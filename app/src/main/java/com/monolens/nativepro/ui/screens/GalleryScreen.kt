@@ -6,8 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +29,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,17 +42,20 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +68,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -68,9 +78,12 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.monolens.nativepro.i18n.AppLang
 import com.monolens.nativepro.i18n.AppStrings
+import com.monolens.nativepro.model.BurstStatus
 import com.monolens.nativepro.model.BwFilters
 import com.monolens.nativepro.model.CapturedPhoto
 import com.monolens.nativepro.model.FilterSettings
+import com.monolens.nativepro.model.MfsrScale
+import com.monolens.nativepro.sensors.LocationHelper
 import com.monolens.nativepro.ui.components.formatShutterNs
 import com.monolens.nativepro.ui.theme.MonoEmerald
 import com.monolens.nativepro.ui.theme.MonoRed
@@ -82,6 +95,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -120,13 +134,18 @@ fun GalleryScreen(
     lang: AppLang,
     strings: AppStrings,
     toastMessage: String?,
+    processingBurstId: String?,
+    singleBurstProgress: Float,
+    burstQueueProgress: Pair<Int, Int>?,
     onToggleLang: () -> Unit,
     onBack: () -> Unit,
     onDeletePhotos: suspend (Set<String>) -> Unit,
     onExportSingle: suspend (CapturedPhoto, Boolean) -> Unit,
     onExportBatch: suspend (List<CapturedPhoto>, String, (Int, Int) -> Unit) -> Boolean,
     onOpenInSnapseed: suspend (CapturedPhoto, String) -> Unit,
-    onSaveEditedCopy: suspend (CapturedPhoto, FilterSettings) -> Boolean
+    onSaveEditedCopy: suspend (CapturedPhoto, FilterSettings) -> Boolean,
+    onProcessSingleBurst: suspend (String, MfsrScale?) -> Boolean,
+    onProcessAllPendingBursts: suspend () -> Unit
 ) {
     val scope = rememberCoroutineScope()
 
@@ -149,7 +168,7 @@ fun GalleryScreen(
 
     val selectedPhoto = selectedIndex?.let { idx -> photos.getOrNull(idx) }
 
-    if (selectedPhoto != null) {
+    if (selectedPhoto != null && photos.isNotEmpty()) {
         if (isEditing) {
             GalleryEditorSheet(
                 photo = selectedPhoto,
@@ -172,9 +191,34 @@ fun GalleryScreen(
             return
         }
 
-        // Full-Screen Photo Viewer
-        var imgScale by remember(selectedPhoto.id, viewOriginal) { mutableFloatStateOf(1f) }
-        var imgOffset by remember(selectedPhoto.id, viewOriginal) { mutableStateOf(Offset.Zero) }
+        // Full-Screen Photo Viewer (swipe left/right via HorizontalPager + pinch-zoom/pan)
+        val safeInitialPage = (selectedIndex ?: 0).coerceIn(0, photos.lastIndex)
+        val pagerState = rememberPagerState(
+            initialPage = safeInitialPage,
+            pageCount = { photos.size }
+        )
+        var isCurrentZoomed by remember { mutableStateOf(false) }
+
+        LaunchedEffect(pagerState) {
+            var lastPage = pagerState.currentPage
+            snapshotFlow { pagerState.currentPage }.collect { page ->
+                if (page != lastPage) {
+                    lastPage = page
+                    selectedIndex = page
+                    viewOriginal = false
+                    showInfo = false
+                    isCurrentZoomed = false
+                }
+            }
+        }
+
+        LaunchedEffect(safeInitialPage, photos.size) {
+            if (pagerState.currentPage != safeInitialPage && !pagerState.isScrollInProgress) {
+                pagerState.scrollToPage(safeInitialPage)
+                isCurrentZoomed = false
+            }
+        }
+
         val dateText = remember(selectedPhoto.timestamp, lang) {
             SimpleDateFormat(
                 if (lang == AppLang.EN) "MM/dd/yyyy • HH:mm" else "dd/MM/yyyy • HH:mm",
@@ -187,44 +231,109 @@ fun GalleryScreen(
                 .fillMaxSize()
                 .background(Color.Black)
         ) {
-            val displayPath = if (viewOriginal && selectedPhoto.originalPath != null) {
-                selectedPhoto.originalPath
-            } else {
-                selectedPhoto.bwPath
-            }
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = !isCurrentZoomed,
+                key = { page -> photos[page].id },
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val pagePhoto = photos[page]
+                val isCurrentPage = (page == pagerState.currentPage)
+                val showOrig = isCurrentPage && viewOriginal && pagePhoto.originalPath != null
+                val displayPath = if (showOrig) pagePhoto.originalPath!! else pagePhoto.bwPath
 
-            AsyncImage(
-                model = File(displayPath),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(selectedPhoto.id) {
-                        detectTransformGestures { _, pan, zoomChange, _ ->
-                            val nextScale = (imgScale * zoomChange).coerceIn(1f, 5f)
-                            imgScale = nextScale
-                            imgOffset = if (nextScale > 1.01f) imgOffset + pan else Offset.Zero
-                        }
+                var imgScale by remember(pagePhoto.id, showOrig) { mutableFloatStateOf(1f) }
+                var imgOffset by remember(pagePhoto.id, showOrig) { mutableStateOf(Offset.Zero) }
+
+                LaunchedEffect(imgScale, isCurrentPage) {
+                    if (isCurrentPage) {
+                        isCurrentZoomed = imgScale > 1.02f
                     }
-                    .pointerInput(selectedPhoto.id) {
-                        detectTapGestures(
-                            onDoubleTap = {
-                                if (imgScale > 1.05f) {
-                                    imgScale = 1f
-                                    imgOffset = Offset.Zero
-                                } else {
-                                    imgScale = 2.5f
-                                }
+                }
+
+                LaunchedEffect(isCurrentPage) {
+                    if (!isCurrentPage && imgScale != 1f) {
+                        imgScale = 1f
+                        imgOffset = Offset.Zero
+                    }
+                }
+
+                AsyncImage(
+                    model = File(displayPath),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(pagePhoto.id, showOrig) {
+                            awaitEachGesture {
+                                var zoom = 1f
+                                var pan = Offset.Zero
+                                var pastTouchSlop = false
+                                val touchSlop = viewConfiguration.touchSlop
+                                awaitFirstDown(requireUnconsumed = false)
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val canceled = event.changes.any { it.isConsumed }
+                                    if (!canceled) {
+                                        val zoomChange = event.calculateZoom()
+                                        val panChange = event.calculatePan()
+                                        val pointerCount = event.changes.count { it.pressed }
+
+                                        if (!pastTouchSlop) {
+                                            zoom *= zoomChange
+                                            pan += panChange
+                                            val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                                            val zoomMotion = abs(1f - zoom) * centroidSize
+                                            val panMotion = pan.getDistance()
+                                            if (zoomMotion > touchSlop || (imgScale > 1.02f && panMotion > touchSlop) || pointerCount > 1) {
+                                                pastTouchSlop = true
+                                            }
+                                        }
+
+                                        if (pastTouchSlop) {
+                                            if (zoomChange != 1f || (imgScale > 1.02f && panChange != Offset.Zero) || pointerCount > 1) {
+                                                val nextScale = (imgScale * zoomChange).coerceIn(1f, 5f)
+                                                imgScale = nextScale
+                                                if (nextScale > 1.02f) {
+                                                    val maxX = (size.width * (nextScale - 1f)) / 2f
+                                                    val maxY = (size.height * (nextScale - 1f)) / 2f
+                                                    val nextOff = imgOffset + panChange
+                                                    imgOffset = Offset(
+                                                        x = nextOff.x.coerceIn(-maxX, maxX),
+                                                        y = nextOff.y.coerceIn(-maxY, maxY)
+                                                    )
+                                                } else {
+                                                    imgOffset = Offset.Zero
+                                                }
+                                                event.changes.forEach {
+                                                    if (it.positionChanged()) it.consume()
+                                                }
+                                            }
+                                        }
+                                    }
+                                } while (!canceled && event.changes.any { it.pressed })
                             }
-                        )
-                    }
-                    .graphicsLayer {
-                        scaleX = imgScale
-                        scaleY = imgScale
-                        translationX = imgOffset.x
-                        translationY = imgOffset.y
-                    }
-            )
+                        }
+                        .pointerInput(pagePhoto.id, showOrig) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    if (imgScale > 1.05f) {
+                                        imgScale = 1f
+                                        imgOffset = Offset.Zero
+                                    } else {
+                                        imgScale = 2.5f
+                                    }
+                                }
+                            )
+                        }
+                        .graphicsLayer {
+                            scaleX = imgScale
+                            scaleY = imgScale
+                            translationX = imgOffset.x
+                            translationY = imgOffset.y
+                        }
+                )
+            }
 
             // Top bar
             Row(
@@ -250,13 +359,23 @@ fun GalleryScreen(
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                 }
 
-                Box(
+                Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.45f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(dateText, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    if (selectedPhoto.latitude != null && selectedPhoto.longitude != null) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = strings.gpsLabel,
+                            tint = MonoYellow,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                 }
 
                 Box(
@@ -311,7 +430,7 @@ fun GalleryScreen(
             }
 
             // Prev / Next arrows
-            val curIdx = selectedIndex ?: 0
+            val curIdx = pagerState.currentPage
             if (curIdx > 0) {
                 Box(
                     modifier = Modifier
@@ -321,9 +440,9 @@ fun GalleryScreen(
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.28f))
                         .clickable {
-                            selectedIndex = curIdx - 1
-                            viewOriginal = false
-                            showInfo = false
+                            scope.launch {
+                                pagerState.animateScrollToPage((curIdx - 1).coerceAtLeast(0))
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -339,9 +458,9 @@ fun GalleryScreen(
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.28f))
                         .clickable {
-                            selectedIndex = curIdx + 1
-                            viewOriginal = false
-                            showInfo = false
+                            scope.launch {
+                                pagerState.animateScrollToPage((curIdx + 1).coerceAtMost(photos.lastIndex))
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -375,13 +494,38 @@ fun GalleryScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth()) {
                         InfoCell(strings.opticalFilterLabel, fLabel, Modifier.weight(1f))
-                        InfoCell(strings.modeLabel, strings.modeName(selectedPhoto.captureMode), Modifier.weight(1f))
+                        val modeDisplay = if (selectedPhoto.captureMode == com.monolens.nativepro.model.CaptureMode.ZSL_RAW &&
+                            selectedPhoto.burstStatus == BurstStatus.READY
+                        ) {
+                            "${strings.modeName(selectedPhoto.captureMode)} · ${selectedPhoto.mfsrScale.id.uppercase()}"
+                        } else {
+                            strings.modeName(selectedPhoto.captureMode)
+                        }
+                        InfoCell(strings.modeLabel, modeDisplay, Modifier.weight(1f))
                     }
                     if (selectedPhoto.iso > 0 || selectedPhoto.exposureTimeNs > 0L) {
                         Row(modifier = Modifier.fillMaxWidth()) {
                             InfoCell("ISO", "${selectedPhoto.iso}", Modifier.weight(1f))
                             InfoCell(strings.shutterSpeed, formatShutterNs(selectedPhoto.exposureTimeNs), Modifier.weight(1f))
                         }
+                    }
+                    val lensText = buildString {
+                        if (selectedPhoto.focalLength35mm > 0) append("${selectedPhoto.focalLength35mm}mm eq")
+                        if (selectedPhoto.aperture > 0f) {
+                            if (isNotEmpty()) append(" · ")
+                            append(String.format(Locale.US, "f/%.1f", selectedPhoto.aperture))
+                        }
+                    }
+                    val gpsText = if (selectedPhoto.latitude != null && selectedPhoto.longitude != null) {
+                        LocationHelper.formatCoordinates(selectedPhoto.latitude, selectedPhoto.longitude)
+                    } else {
+                        strings.gpsNoFix
+                    }
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        if (lensText.isNotEmpty()) {
+                            InfoCell(strings.lensInfoLabel, lensText, Modifier.weight(1f))
+                        }
+                        InfoCell(strings.gpsTagLabel, gpsText, Modifier.weight(1f))
                     }
                     Row(modifier = Modifier.fillMaxWidth()) {
                         InfoCell(strings.gammaLabel, String.format(Locale.US, "%.2f", selectedPhoto.settings.midTone), Modifier.weight(1f))
@@ -390,6 +534,128 @@ fun GalleryScreen(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         InfoCell(strings.grainLabel, "${(selectedPhoto.settings.grain * 100f).roundToInt()}%", Modifier.weight(1f))
                         InfoCell(strings.vignetteLabel, "${(selectedPhoto.settings.vignette * 100f).roundToInt()}%", Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Deferred ZSL Burst Status / Action Banner (above Viewer Actions Bar)
+            val isBurstActionable = selectedPhoto.burstDirPath != null &&
+                (selectedPhoto.burstStatus == BurstStatus.PENDING ||
+                    selectedPhoto.burstStatus == BurstStatus.PROCESSING ||
+                    selectedPhoto.burstStatus == BurstStatus.FAILED)
+            if (isBurstActionable && !showInfo) {
+                val isMergingThis = processingBurstId == selectedPhoto.id ||
+                    selectedPhoto.burstStatus == BurstStatus.PROCESSING
+                var chosenScale by remember(selectedPhoto.id) { mutableStateOf(selectedPhoto.mfsrScale) }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 76.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MonoZinc900.copy(alpha = 0.94f))
+                        .border(
+                            1.dp,
+                            if (selectedPhoto.burstStatus == BurstStatus.FAILED) MonoRed.copy(alpha = 0.6f)
+                            else MonoYellow.copy(alpha = 0.5f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = if (isMergingThis) {
+                                    "${strings.zslProcessingBadge} ${(singleBurstProgress * 100f).roundToInt()}%"
+                                } else if (selectedPhoto.burstStatus == BurstStatus.FAILED) {
+                                    strings.zslProcessedError
+                                } else {
+                                    strings.zslQueueBadge(selectedPhoto.burstFrameCount)
+                                },
+                                color = if (selectedPhoto.burstStatus == BurstStatus.FAILED) MonoRed else MonoYellow,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = strings.zslPendingNote,
+                                color = Color.LightGray,
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp
+                            )
+                        }
+                        if (isMergingThis) {
+                            CircularProgressIndicator(
+                                color = MonoYellow,
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.5.dp
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MonoYellow)
+                                    .clickable(enabled = processingBurstId == null && burstQueueProgress == null) {
+                                        scope.launch { onProcessSingleBurst(selectedPhoto.id, chosenScale) }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    text = if (selectedPhoto.burstStatus == BurstStatus.FAILED) {
+                                        strings.zslRetryBtn
+                                    } else {
+                                        strings.zslProcessSingleBtn(selectedPhoto.burstFrameCount)
+                                    },
+                                    color = Color.Black,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    if (!isMergingThis) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(
+                                MfsrScale.SCALE_1X to strings.zslScale1xShort,
+                                MfsrScale.SCALE_2X to strings.zslScale2xShort
+                            ).forEach { (sc, label) ->
+                                val active = chosenScale == sc
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (active) MonoYellow.copy(alpha = 0.18f) else MonoZinc800.copy(alpha = 0.72f))
+                                        .border(
+                                            1.dp,
+                                            if (active) MonoYellow.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.08f),
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable { chosenScale = sc }
+                                        .padding(vertical = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (active) MonoYellow else Color.LightGray,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -619,14 +885,56 @@ fun GalleryScreen(
                             Text(strings.galleryCount(photos.size), color = Color.Gray, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val pendingBurstsCount = photos.count {
+                        (it.burstStatus == BurstStatus.PENDING || it.burstStatus == BurstStatus.FAILED) &&
+                            it.burstDirPath != null
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (burstQueueProgress != null) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MonoYellow.copy(alpha = 0.18f))
+                                    .border(1.dp, MonoYellow.copy(alpha = 0.6f), RoundedCornerShape(50))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                CircularProgressIndicator(color = MonoYellow, modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
+                                Text(
+                                    text = strings.zslProcessingProgress(burstQueueProgress.first, burstQueueProgress.second),
+                                    color = MonoYellow,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        } else if (pendingBurstsCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MonoYellow)
+                                    .clickable(enabled = processingBurstId == null) {
+                                        scope.launch { onProcessAllPendingBursts() }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = strings.zslProcessQueueBtn(pendingBurstsCount),
+                                    color = Color.Black,
+                                    fontSize = 10.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.White.copy(alpha = 0.10f))
                                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
                                 .clickable { onToggleLang() }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -643,9 +951,9 @@ fun GalleryScreen(
                                         isSelectionMode = true
                                         selectedIds = emptySet()
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .padding(horizontal = 11.dp, vertical = 6.dp)
                             ) {
-                                Text(strings.select, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text(strings.select, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -730,7 +1038,62 @@ fun GalleryScreen(
                                 }
                             }
 
-                            if (item.dngPath != null || item.originalPath != null) {
+                            val isItemMerging = processingBurstId == item.id || item.burstStatus == BurstStatus.PROCESSING
+                            if (isItemMerging) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(5.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MonoYellow)
+                                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(9.dp), strokeWidth = 1.5.dp)
+                                    Text(
+                                        text = "${(singleBurstProgress * 100f).roundToInt()}%",
+                                        color = Color.Black,
+                                        fontSize = 8.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            } else if (item.burstStatus == BurstStatus.PENDING && item.burstDirPath != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(5.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MonoYellow.copy(alpha = 0.92f))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = strings.zslQueueBadge(item.burstFrameCount),
+                                        color = Color.Black,
+                                        fontSize = 8.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            } else if (item.burstStatus == BurstStatus.FAILED && item.burstDirPath != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(5.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MonoRed.copy(alpha = 0.90f))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = strings.zslFailedBadge,
+                                        color = Color.White,
+                                        fontSize = 8.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            } else if (item.dngPath != null || item.originalPath != null) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)

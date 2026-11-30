@@ -23,5 +23,6 @@ local.properties
 .DS_Store
 Thumbs.db
 sync.ps1
+install-16k.ps1
 *.apk
 "@ | Set-Content -Path ".gitignore" -Encoding UTF8

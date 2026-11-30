@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monolens.nativepro.i18n.AppStrings
 import com.monolens.nativepro.model.CaptureMode
+import com.monolens.nativepro.model.MfsrScale
 import com.monolens.nativepro.ui.theme.MonoYellow
 import com.monolens.nativepro.ui.theme.MonoZinc800
 import com.monolens.nativepro.ui.theme.MonoZinc900
@@ -36,8 +37,11 @@ import com.monolens.nativepro.ui.theme.MonoZinc900
 fun CaptureModeSheet(
     currentMode: CaptureMode,
     captureDng: Boolean,
+    mfsrScale: MfsrScale,
+    mfsrEngineLabel: String,
     strings: AppStrings,
     onSelect: (CaptureMode) -> Unit,
+    onSelectMfsrScale: (MfsrScale) -> Unit,
     onToggleDng: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -88,15 +92,56 @@ fun CaptureModeSheet(
                 selected = currentMode == CaptureMode.SENSOR_MAX,
                 onClick = { onSelect(CaptureMode.SENSOR_MAX); onDismiss() }
             )
+            CaptureModeCard(
+                title = strings.zslRawLabel,
+                hint = mfsrEngineLabel,
+                desc = strings.zslRawDesc,
+                selected = currentMode == CaptureMode.ZSL_RAW,
+                onClick = { onSelect(CaptureMode.ZSL_RAW); onDismiss() }
+            )
+
+            if (currentMode == CaptureMode.ZSL_RAW) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(
+                        MfsrScale.SCALE_1X to strings.zslScale1xShort,
+                        MfsrScale.SCALE_2X to strings.zslScale2xShort
+                    ).forEach { (sc, label) ->
+                        val active = mfsrScale == sc
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) MonoYellow.copy(alpha = 0.18f) else MonoZinc800)
+                                .border(1.dp, if (active) MonoYellow else Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                                .clickable { onSelectMfsrScale(sc) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) MonoYellow else Color.LightGray,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
 
+            val effectiveDng = captureDng || currentMode == CaptureMode.ZSL_RAW
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(MonoZinc800.copy(alpha = 0.7f))
-                    .clickable { onToggleDng() }
+                    .clickable(enabled = currentMode != CaptureMode.ZSL_RAW) { onToggleDng() }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -104,7 +149,7 @@ fun CaptureModeSheet(
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = strings.bwPlusDng,
-                        color = if (captureDng) MonoYellow else Color.White,
+                        color = if (effectiveDng) MonoYellow else Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -116,7 +161,8 @@ fun CaptureModeSheet(
                     )
                 }
                 Switch(
-                    checked = captureDng,
+                    checked = effectiveDng,
+                    enabled = currentMode != CaptureMode.ZSL_RAW,
                     onCheckedChange = { onToggleDng() },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.Black,

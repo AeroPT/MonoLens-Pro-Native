@@ -6,16 +6,29 @@ plugins {
 android {
     namespace = "com.monolens.nativepro"
     compileSdk = 34
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "com.monolens.nativepro"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 1
+        versionName = "1.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++20", "-O3")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
         }
     }
 
@@ -47,6 +60,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -70,4 +86,33 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+
+tasks.register("packageDebug16k") {
+    dependsOn("assembleDebug")
+    doLast {
+        val buildTools = file("C:/Android/build-tools/36.0.0")
+        val zipalign = file("${buildTools.absolutePath}/zipalign.exe")
+        val apksigner = file("${buildTools.absolutePath}/apksigner.bat")
+        val apkIn = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
+        val apkOut = layout.buildDirectory.file("outputs/apk/debug/app-debug-16k.apk").get().asFile
+        val keystore = file("${System.getProperty("user.home")}/.android/debug.keystore")
+
+        exec {
+            commandLine(zipalign.absolutePath, "-p", "-f", "-v", "16", apkIn.absolutePath, apkOut.absolutePath)
+        }
+        exec {
+            commandLine(
+                apksigner.absolutePath, "sign",
+                "--ks", keystore.absolutePath,
+                "--ks-pass", "pass:android",
+                "--key-pass", "pass:android",
+                apkOut.absolutePath
+            )
+        }
+    }
+}
+
+afterEvaluate {
+    tasks.findByName("assembleDebug")?.finalizedBy("packageDebug16k")
 }

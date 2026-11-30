@@ -2,6 +2,7 @@ package com.monolens.nativepro.i18n
 
 import com.monolens.nativepro.model.CaptureMode
 import com.monolens.nativepro.model.GridMode
+import com.monolens.nativepro.model.LevelMode
 
 enum class AppLang(val code: String) {
     PT("pt"),
@@ -30,11 +31,18 @@ data class AppStrings(
     val sensorMaxPill: String,
     val sensorMaxHint: String,
     val sensorMaxDesc: String,
+    val zslRawLabel: String,
+    val zslRawPill: String,
+    val zslRawHint: String,
+    val zslRawDesc: String,
     val afContinuous: String,
     val afSingle: String,
     val timerPill: String,
     val timerCancelHint: String,
     val peakingPill: String,
+    val peakingSensitivity: String,
+    val peakingSensitivityLow: String,
+    val peakingSensitivityHigh: String,
     val peakingIntensity: String,
     val zebrasToggle: String,
     val peakingColor: String,
@@ -144,7 +152,51 @@ data class AppStrings(
     val languageLabel: String,
     val offLabel: String,
     val onLabel: String,
-    val rawDngHint: String
+    val rawDngHint: String,
+    val levelClassicShort: String,
+    val levelSonyShort: String,
+    val levelHasselShort: String,
+    val levelModeLabel: (LevelMode) -> String,
+    val levelThicknessLabel: String,
+    val levelThin: String,
+    val levelMedium: String,
+    val levelBold: String,
+    val gpsLabel: String,
+    val gpsTagLabel: String,
+    val gpsNoFix: String,
+    val lensInfoLabel: String,
+    val aspectRatioLabel: String,
+    val aeLockLabel: String,
+    val aeLockedToast: String,
+    val aeUnlockedToast: String,
+    val aeAfLockedToast: String,
+    val autoExportLabel: String,
+    val autoExportShort: String,
+    val scopeLabel: String,
+    val scopeHistShort: String,
+    val scopeWaveShort: String,
+    val ettrLabel: String,
+    val ettrShort: String,
+    val ettrEnabledToast: String,
+    val ettrDisabledToast: String,
+    val ettrClipLabel: String,
+    val zslBurstSaved: (Int) -> String,
+    val zslNoRawSupported: String,
+    val zslQueueBadge: (Int) -> String,
+    val zslProcessingBadge: String,
+    val zslFailedBadge: String,
+    val zslProcessQueueBtn: (Int) -> String,
+    val zslProcessSingleBtn: (Int) -> String,
+    val zslRetryBtn: String,
+    val zslProcessingProgress: (Int, Int) -> String,
+    val zslProcessedSuccess: (Int, String) -> String,
+    val zslProcessedBatchSuccess: (Int) -> String,
+    val zslProcessedError: String,
+    val zslAutoProcessLabel: String,
+    val zslScaleLabel: String,
+    val zslScale1xShort: String,
+    val zslScale2xShort: String,
+    val zslPendingNote: String
 )
 
 val StringsPt = AppStrings(
@@ -165,12 +217,19 @@ val StringsPt = AppStrings(
     sensorMaxPill = "PRO MÁX",
     sensorMaxHint = "12.5 MP + RAW Bayer",
     sensorMaxDesc = "Resolução total do sensor via Camera2 nativo, AF exato, shader GPU e DNG real.",
+    zslRawLabel = "ZSL RAW Burst (Fila)",
+    zslRawPill = "ZSL RAW",
+    zslRawHint = "0 ms · Ring RAW + Fila",
+    zslRawDesc = "Buffer circular RAW contínuo para disparo instantâneo e fusão multi-frame diferida na galeria (poupa bateria/calor).",
     afContinuous = "AF-C",
     afSingle = "AF-S",
     timerPill = "TIMER",
     timerCancelHint = "Toque no disparador para cancelar",
     peakingPill = "PEAK",
-    peakingIntensity = "Intensidade Peaking",
+    peakingSensitivity = "Sensibilidade (Contraste)",
+    peakingSensitivityLow = "Alto contr.",
+    peakingSensitivityHigh = "Baixo contr.",
+    peakingIntensity = "Visibilidade do Destaque",
     zebrasToggle = "Zebras de Altas Luzes (>95%)",
     peakingColor = "Cor do Destaque",
     levelOn = "NÍVEL ON",
@@ -288,6 +347,7 @@ val StringsPt = AppStrings(
             CaptureMode.FAST -> "Rápido"
             CaptureMode.STREAM_4K -> "Alta Res GPU"
             CaptureMode.SENSOR_MAX -> "Sensor Máx (Camera2)"
+            CaptureMode.ZSL_RAW -> "ZSL RAW (Fila MFSR)"
         }
     },
     quickSettingsTitle = "Definições Rápidas",
@@ -300,7 +360,58 @@ val StringsPt = AppStrings(
     languageLabel = "Idioma",
     offLabel = "OFF",
     onLabel = "ON",
-    rawDngHint = "Guarda negativo Bayer RAW (.dng) junto com o JPEG P&B"
+    rawDngHint = "Guarda negativo Bayer RAW (.dng) junto com o JPEG P&B",
+    levelClassicShort = "BARRA",
+    levelSonyShort = "SONY",
+    levelHasselShort = "HASSEL",
+    levelModeLabel = { m ->
+        when (m) {
+            LevelMode.OFF -> "NÍVEL OFF"
+            LevelMode.CLASSIC -> "NÍVEL BARRA"
+            LevelMode.SONY -> "NÍVEL SONY α"
+            LevelMode.HASSELBLAD -> "NÍVEL HASSELBLAD"
+        }
+    },
+    levelThicknessLabel = "Traço",
+    levelThin = "Finas",
+    levelMedium = "Médias",
+    levelBold = "Fortes",
+    gpsLabel = "GPS",
+    gpsTagLabel = "GPS / LOCALIZAÇÃO",
+    gpsNoFix = "Sem sinal GPS",
+    lensInfoLabel = "OBJETIVA / ABERTURA",
+    aspectRatioLabel = "Proporção",
+    aeLockLabel = "AE-L",
+    aeLockedToast = "Exposição bloqueada (AE-L)",
+    aeUnlockedToast = "Exposição automática (AE)",
+    aeAfLockedToast = "Foco e Exposição bloqueados",
+    autoExportLabel = "Auto-Guardar",
+    autoExportShort = "Galeria",
+    scopeLabel = "Medidor",
+    scopeHistShort = "HIST",
+    scopeWaveShort = "WAVE",
+    ettrLabel = "ETTR",
+    ettrShort = "ETTR",
+    ettrEnabledToast = "ETTR ativo — proteção de altas luzes",
+    ettrDisabledToast = "ETTR desativado",
+    ettrClipLabel = "CLIP",
+    zslBurstSaved = { n -> "Rajada ZSL ($n RAW) guardada na fila da galeria" },
+    zslNoRawSupported = "Esta lente não suporta ZSL RAW contínuo",
+    zslQueueBadge = { n -> "FILA · ${n}F" },
+    zslProcessingBadge = "A FUNDIR...",
+    zslFailedBadge = "ERRO RAW",
+    zslProcessQueueBtn = { n -> "Processar Fila ($n)" },
+    zslProcessSingleBtn = { n -> "Fundir RAW (${n}F)" },
+    zslRetryBtn = "Tentar Novamente",
+    zslProcessingProgress = { d, t -> "A fundir $d/$t..." },
+    zslProcessedSuccess = { n, mp -> "Fusão $n× RAW concluída ($mp MP + DNG)" },
+    zslProcessedBatchSuccess = { n -> "$n rajada(s) ZSL processada(s)!" },
+    zslProcessedError = "Falha ao processar rajada RAW.",
+    zslAutoProcessLabel = "Auto-Fundir",
+    zslScaleLabel = "Fusão MFSR",
+    zslScale1xShort = "1× (12MP)",
+    zslScale2xShort = "2× (50MP)",
+    zslPendingNote = "Rajada ZSL em espera na fila. Escolha 1× ou 2× (Vulkan LK-R) e funda quando quiser."
 )
 
 val StringsEn = AppStrings(
@@ -321,12 +432,19 @@ val StringsEn = AppStrings(
     sensorMaxPill = "PRO MAX",
     sensorMaxHint = "12.5 MP + Bayer RAW",
     sensorMaxDesc = "Full sensor resolution via native Camera2, exact AF, GPU shader and real DNG.",
+    zslRawLabel = "ZSL RAW Burst (Queue)",
+    zslRawPill = "ZSL RAW",
+    zslRawHint = "0 ms · RAW Ring + Queue",
+    zslRawDesc = "Continuous RAW ring buffer for instant shutter and deferred multi-frame merge in gallery (saves battery & heat).",
     afContinuous = "AF-C",
     afSingle = "AF-S",
     timerPill = "TIMER",
     timerCancelHint = "Tap shutter to cancel",
     peakingPill = "PEAK",
-    peakingIntensity = "Peaking Intensity",
+    peakingSensitivity = "Sensitivity (Contrast)",
+    peakingSensitivityLow = "High contrast",
+    peakingSensitivityHigh = "Low contrast",
+    peakingIntensity = "Highlight Visibility",
     zebrasToggle = "Highlight Zebras (>95%)",
     peakingColor = "Highlight Color",
     levelOn = "LEVEL ON",
@@ -444,6 +562,7 @@ val StringsEn = AppStrings(
             CaptureMode.FAST -> "Fast"
             CaptureMode.STREAM_4K -> "High-Res GPU"
             CaptureMode.SENSOR_MAX -> "Max Sensor (Camera2)"
+            CaptureMode.ZSL_RAW -> "ZSL RAW (MFSR Queue)"
         }
     },
     quickSettingsTitle = "Quick Settings",
@@ -456,7 +575,58 @@ val StringsEn = AppStrings(
     languageLabel = "Language",
     offLabel = "OFF",
     onLabel = "ON",
-    rawDngHint = "Save Bayer RAW (.dng) alongside B&W JPEG"
+    rawDngHint = "Save Bayer RAW (.dng) alongside B&W JPEG",
+    levelClassicShort = "BAR",
+    levelSonyShort = "SONY",
+    levelHasselShort = "HASSEL",
+    levelModeLabel = { m ->
+        when (m) {
+            LevelMode.OFF -> "LEVEL OFF"
+            LevelMode.CLASSIC -> "LEVEL BAR"
+            LevelMode.SONY -> "LEVEL SONY α"
+            LevelMode.HASSELBLAD -> "LEVEL HASSELBLAD"
+        }
+    },
+    levelThicknessLabel = "Stroke",
+    levelThin = "Thin",
+    levelMedium = "Medium",
+    levelBold = "Bold",
+    gpsLabel = "GPS",
+    gpsTagLabel = "GPS / LOCATION",
+    gpsNoFix = "No GPS fix",
+    lensInfoLabel = "LENS / APERTURE",
+    aspectRatioLabel = "Aspect Ratio",
+    aeLockLabel = "AE-L",
+    aeLockedToast = "Exposure locked (AE-L)",
+    aeUnlockedToast = "Auto exposure unlocked",
+    aeAfLockedToast = "Focus & Exposure locked",
+    autoExportLabel = "Auto-Export",
+    autoExportShort = "Gallery",
+    scopeLabel = "Scope",
+    scopeHistShort = "HIST",
+    scopeWaveShort = "WAVE",
+    ettrLabel = "ETTR",
+    ettrShort = "ETTR",
+    ettrEnabledToast = "ETTR active — highlight protection",
+    ettrDisabledToast = "ETTR disabled",
+    ettrClipLabel = "CLIP",
+    zslBurstSaved = { n -> "ZSL burst ($n RAW) queued in gallery" },
+    zslNoRawSupported = "This lens does not support continuous ZSL RAW",
+    zslQueueBadge = { n -> "QUEUE · ${n}F" },
+    zslProcessingBadge = "MERGING...",
+    zslFailedBadge = "RAW ERR",
+    zslProcessQueueBtn = { n -> "Process Queue ($n)" },
+    zslProcessSingleBtn = { n -> "Merge RAW (${n}F)" },
+    zslRetryBtn = "Retry Merge",
+    zslProcessingProgress = { d, t -> "Merging $d/$t..." },
+    zslProcessedSuccess = { n, mp -> "${n}F RAW merge complete ($mp MP + DNG)" },
+    zslProcessedBatchSuccess = { n -> "$n ZSL burst(s) merged!" },
+    zslProcessedError = "Failed to merge RAW burst.",
+    zslAutoProcessLabel = "Auto-Merge",
+    zslScaleLabel = "MFSR Merge",
+    zslScale1xShort = "1× (12MP)",
+    zslScale2xShort = "2× (50MP)",
+    zslPendingNote = "ZSL burst queued. Pick 1× or 2× (Vulkan LK-R) and merge in gallery whenever ready."
 )
 
 fun stringsFor(lang: AppLang): AppStrings = if (lang == AppLang.EN) StringsEn else StringsPt

@@ -1,0 +1,78 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer RawIn {
+    uint rawPacked[];
+};
+
+layout(std430, binding = 1) writeonly buffer LumaOut {
+    float lumaOut[];
+};
+
+layout(push_constant) uniform Push {
+    uint rawW;
+    uint rawH;
+    uint quadW;
+    uint quadH;
+    uint cfa;
+    float whiteLevel;
+    float pad0;
+    float pad1;
+    vec4 blackLevel;
+    vec4 wbGains;
+} pc;
+
+float readNorm(uint x, uint y, uint subIdx) {
+    uint cx = min(x, pc.rawW - 1u);
+    uint cy = min(y, pc.rawH - 1u);
+    uint idx = cy * pc.rawW + cx;
+    uint word = rawPacked[idx >> 1u];
+    uint val = ((idx & 1u) == 0u) ? (word & 0xFFFFu) : (word >> 16u);
+    float bl = pc.blackLevel[subIdx];
+    float denom = max(1.0, pc.whiteLevel - bl);
+    return clamp((float(val) - bl) / denom, 0.0, 1.4);
+}
+
+void main() {
+    uint qx = gl_GlobalInvocationID.x;
+    uint qy = gl_GlobalInvocationID.y;
+    if (qx >= pc.quadW || qy >= pc.quadH) return;
+
+    uint x0 = qx * 2u;
+    uint y0 = qy * 2u;
+    float s00 = readNorm(x0,      y0,      0u);
+    float s10 = readNorm(x0 + 1u, y0,      1u);
+    float s01 = readNorm(x0,      y0 + 1u, 2u);
+    float s11 = readNorm(x0 + 1u, y0 + 1u, 3u);
+
+    float rVal, gVal, bVal;
+    // cfa: 0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR
+    if (pc.cfa == 0u) {
+        rVal = s00;
+        gVal = 0.5 * (s10 + s01);
+        bVal = s11;
+    } else if (pc.cfa == 1u) {
+        gVal = 0.5 * (s00 + s11);
+        rVal = s10;
+        bVal = s01;
+    } else if (pc.cfa == 2u) {
+        gVal = 0.5 * (s00 + s11);
+        bVal = s10;
+        rVal = s01;
+    } else {
+        bVal = s00;
+        gVal = 0.5 * (s10 + s01);
+        rVal = s11;
+    }
+
+    float gGain = 0.5 * (pc.wbGains.y + pc.wbGains.z);
+    float normG = max(0.5, gGain);
+    float rw = rVal * (pc.wbGains.x / normG);
+    float gw = gVal;
+    float bw = bVal * (pc.wbGains.w / normG);
+
+    float linLuma = max(0.0, 0.25 * rw + 0.50 * gw + 0.25 * bw);
+    // Anscombe sqrt compression equalizes photon shot noise variance across shadows & highlights
+    lumaOut[qy * pc.quadW + qx] = sqrt(clamp(linLuma, 0.0, 1.5));
+}

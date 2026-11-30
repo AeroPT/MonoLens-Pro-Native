@@ -12,6 +12,8 @@ import android.opengl.GLUtils
 import android.opengl.Matrix
 import androidx.exifinterface.media.ExifInterface
 import com.monolens.nativepro.math.CurveMath
+import com.monolens.nativepro.model.AspectFrameMath
+import com.monolens.nativepro.model.AspectRatioMode
 import com.monolens.nativepro.model.BwFilters
 import com.monolens.nativepro.model.FilterSettings
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Processes full-resolution still images (up to 12.5 MP+) on an offscreen OpenGL ES 3.0 Pbuffer
@@ -28,24 +32,62 @@ object OffscreenGpuProcessor {
 
     suspend fun processFile(
         sourceFile: File,
-        settings: FilterSettings
+        settings: FilterSettings,
+        aspectMode: AspectRatioMode? = null
     ): Pair<Bitmap, Bitmap?> = withContext(Dispatchers.Default) {
         val rawBmp = decodeWithExifOrientation(sourceFile)
             ?: throw IllegalStateException("DECODE_FAILED")
+        val croppedRaw = if (aspectMode != null) {
+            cropBitmapToAspect(rawBmp, aspectMode).also { cropped ->
+                if (cropped !== rawBmp) rawBmp.recycle()
+            }
+        } else {
+            rawBmp
+        }
         try {
-            val processed = processBitmap(rawBmp, settings)
-            processed to rawBmp
+            val processed = processBitmap(croppedRaw, settings)
+            processed to croppedRaw
         } catch (t: Throwable) {
-            rawBmp.recycle()
+            croppedRaw.recycle()
             throw t
         }
     }
 
     suspend fun processBitmapOnly(
         sourceBitmap: Bitmap,
-        settings: FilterSettings
+        settings: FilterSettings,
+        aspectMode: AspectRatioMode? = null
     ): Bitmap = withContext(Dispatchers.Default) {
-        processBitmap(sourceBitmap, settings)
+        val targetSrc = if (aspectMode != null) cropBitmapToAspect(sourceBitmap, aspectMode) else sourceBitmap
+        try {
+            processBitmap(targetSrc, settings)
+        } finally {
+            if (targetSrc !== sourceBitmap) {
+                targetSrc.recycle()
+            }
+        }
+    }
+
+    private fun cropBitmapToAspect(src: Bitmap, mode: AspectRatioMode): Bitmap {
+        val sw = src.width
+        val sh = src.height
+        if (sw <= 1 || sh <= 1) return src
+        val targetAspect = AspectFrameMath.outputAspectFor(mode, sw, sh)
+        val srcAspect = sw.toFloat() / sh.toFloat()
+        if (abs(srcAspect - targetAspect) < 0.01f) return src
+
+        val cropW: Int
+        val cropH: Int
+        if (srcAspect > targetAspect) {
+            cropH = sh
+            cropW = (sh * targetAspect).roundToInt().coerceIn(2, sw)
+        } else {
+            cropW = sw
+            cropH = (sw / targetAspect).roundToInt().coerceIn(2, sh)
+        }
+        val left = ((sw - cropW) / 2).coerceIn(0, sw - cropW)
+        val top = ((sh - cropH) / 2).coerceIn(0, sh - cropH)
+        return Bitmap.createBitmap(src, left, top, cropW, cropH)
     }
 
     fun decodeWithExifOrientation(file: File): Bitmap? {
@@ -102,14 +144,55 @@ object OffscreenGpuProcessor {
             if (eglContext == EGL14.EGL_NO_CONTEXT) throw IllegalStateException("EGL_NO_CONTEXT")
 
             val surfaceAttribs = intArrayOf(
-                EGL14.EGL_WIDTH, w,
-                EGL14.EGL_HEIGHT, h,
+                EGL14.EGL_WIDTH, 1,
+                EGL14.EGL_HEIGHT, 1,
                 EGL14.EGL_NONE
             )
             eglSurface = EGL14.eglCreatePbufferSurface(display, config, surfaceAttribs, 0)
             if (eglSurface == EGL14.EGL_NO_SURFACE) throw IllegalStateException("EGL_NO_SURFACE")
 
             EGL14.eglMakeCurrent(display, eglSurface, eglSurface, eglContext)
+
+            val maxTexArr = IntArray(1)
+            GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, maxTexArr, 0)
+            val maxTex = maxTexArr[0].coerceAtLeast(4096)
+            if (w > maxTex || h > maxTex) {
+                throw IllegalStateException("BITMAP_EXCEEDS_MAX_TEX_${maxTex}")
+            }
+
+            val fboIds = IntArray(1)
+            val fboTexIds = IntArray(1)
+            GLES30.glGenFramebuffers(1, fboIds, 0)
+            GLES30.glGenTextures(1, fboTexIds, 0)
+            val fbo = fboIds[0]
+            val fboTex = fboTexIds[0]
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fboTex)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D,
+                0,
+                GLES30.GL_RGBA8,
+                w,
+                h,
+                0,
+                GLES30.GL_RGBA,
+                GLES30.GL_UNSIGNED_BYTE,
+                null
+            )
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
+            GLES30.glFramebufferTexture2D(
+                GLES30.GL_FRAMEBUFFER,
+                GLES30.GL_COLOR_ATTACHMENT0,
+                GLES30.GL_TEXTURE_2D,
+                fboTex,
+                0
+            )
+            if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+                throw IllegalStateException("FBO_INCOMPLETE")
+            }
 
             val prog = MonoShaders.compileProgram(
                 MonoShaders.VERTEX_SHADER,
@@ -128,6 +211,7 @@ object OffscreenGpuProcessor {
             val packedLut = CurveMath.packLutRgba8(CurveMath.generateFloatLut1024(settings))
             val lutTex = MonoShaders.createLutTexture(packedLut, CurveMath.GPU_LUT_SIZE)
 
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
             GLES30.glViewport(0, 0, w, h)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
             GLES30.glUseProgram(prog)
@@ -163,8 +247,11 @@ object OffscreenGpuProcessor {
             val outBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             outBmp.copyPixelsFromBuffer(buf)
 
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             GLES30.glDeleteTextures(1, intArrayOf(srcTex), 0)
             GLES30.glDeleteTextures(1, intArrayOf(lutTex), 0)
+            GLES30.glDeleteTextures(1, intArrayOf(fboTex), 0)
+            GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
             GLES30.glDeleteProgram(prog)
             return outBmp
         } finally {

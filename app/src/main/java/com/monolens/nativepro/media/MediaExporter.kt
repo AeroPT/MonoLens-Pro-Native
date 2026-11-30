@@ -23,7 +23,8 @@ object MediaExporter {
         context: Context,
         sourceFile: File,
         displayName: String,
-        mimeType: String
+        mimeType: String,
+        dateTakenMs: Long? = null
     ): Uri = withContext(Dispatchers.IO) {
         if (!sourceFile.exists() || !sourceFile.isFile) {
             throw IllegalStateException("SOURCE_FILE_NOT_FOUND")
@@ -33,6 +34,9 @@ object MediaExporter {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+            if (dateTakenMs != null && dateTakenMs > 0L) {
+                put(MediaStore.Images.Media.DATE_TAKEN, dateTakenMs)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/MonoLensPro")
                 put(MediaStore.Images.Media.IS_PENDING, 1)

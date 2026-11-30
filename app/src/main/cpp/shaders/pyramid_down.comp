@@ -1,0 +1,40 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer SrcLuma {
+    float src[];
+};
+
+layout(std430, binding = 1) writeonly buffer DstLuma {
+    float dst[];
+};
+
+layout(push_constant) uniform Push {
+    uint srcW;
+    uint srcH;
+    uint dstW;
+    uint dstH;
+} pc;
+
+float sampleSrc(uint x, uint y) {
+    uint cx = min(x, pc.srcW - 1u);
+    uint cy = min(y, pc.srcH - 1u);
+    return src[cy * pc.srcW + cx];
+}
+
+void main() {
+    uint dx = gl_GlobalInvocationID.x;
+    uint dy = gl_GlobalInvocationID.y;
+    if (dx >= pc.dstW || dy >= pc.dstH) return;
+
+    uint sx = dx * 2u;
+    uint sy = dy * 2u;
+    float v = 0.25 * (
+        sampleSrc(sx,      sy) +
+        sampleSrc(sx + 1u, sy) +
+        sampleSrc(sx,      sy + 1u) +
+        sampleSrc(sx + 1u, sy + 1u)
+    );
+    dst[dy * pc.dstW + dx] = v;
+}

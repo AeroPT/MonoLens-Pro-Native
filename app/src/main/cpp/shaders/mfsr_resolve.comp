@@ -1,0 +1,64 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer AccumColor {
+    vec4 accumColor[];
+};
+
+layout(std430, binding = 1) readonly buffer AccumWeights {
+    vec2 accumWeights[];
+};
+
+layout(std430, binding = 2) writeonly buffer OutRgba {
+    uint outRgba[];
+};
+
+layout(push_constant) uniform Push {
+    uint outW;
+    uint stripH;
+    uint pad0;
+    uint pad1;
+    vec4 wbGains;
+    vec4 ccmRow0;
+    vec4 ccmRow1;
+    vec4 ccmRow2;
+} pc;
+
+float linearToSrgb(float lin) {
+    float c = clamp(lin, 0.0, 1.0);
+    if (c <= 0.0031308) return c * 12.92;
+    return 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+}
+
+void main() {
+    uint ox = gl_GlobalInvocationID.x;
+    uint oy = gl_GlobalInvocationID.y;
+    if (ox >= pc.outW || oy >= pc.stripH) return;
+
+    uint idx = oy * pc.outW + ox;
+    vec4 cw = accumColor[idx];
+    vec2 wgb = accumWeights[idx];
+
+    float r = cw.x / max(cw.w, 1e-5);
+    float g = cw.y / max(wgb.x, 1e-5);
+    float b = cw.z / max(wgb.y, 1e-5);
+
+    float gGain = 0.5 * (pc.wbGains.y + pc.wbGains.z);
+    vec3 wbRgb = vec3(
+        r * clamp(pc.wbGains.x, 0.5, 4.5),
+        g * clamp(gGain, 0.5, 4.5),
+        b * clamp(pc.wbGains.w, 0.5, 4.5)
+    );
+
+    float lr = dot(pc.ccmRow0.xyz, wbRgb);
+    float lg = dot(pc.ccmRow1.xyz, wbRgb);
+    float lb = dot(pc.ccmRow2.xyz, wbRgb);
+
+    uint r8 = uint(clamp(round(linearToSrgb(lr) * 255.0), 0.0, 255.0));
+    uint g8 = uint(clamp(round(linearToSrgb(lg) * 255.0), 0.0, 255.0));
+    uint b8 = uint(clamp(round(linearToSrgb(lb) * 255.0), 0.0, 255.0));
+
+    // Matches Android ANDROID_BITMAP_FORMAT_RGBA_8888 little-endian memory layout [R, G, B, A]
+    outRgba[idx] = r8 | (g8 << 8u) | (b8 << 16u) | (255u << 24u);
+}

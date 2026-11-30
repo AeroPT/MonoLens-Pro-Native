@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -40,11 +41,13 @@ import kotlin.math.roundToInt
 fun PeakingPopover(
     peakingEnabled: Boolean,
     peakingColor: PeakingColorId,
+    peakingSensitivity: Float,
     peakingIntensity: Float,
     zebrasEnabled: Boolean,
     strings: AppStrings,
     onTogglePeaking: (Boolean) -> Unit,
     onSelectColor: (PeakingColorId) -> Unit,
+    onChangeSensitivity: (Float) -> Unit,
     onChangeIntensity: (Float) -> Unit,
     onToggleZebras: (Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -80,42 +83,70 @@ fun PeakingPopover(
                 )
             }
 
-            Column {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(strings.peakingIntensity, color = Color.LightGray, fontSize = 12.sp)
-                    Text("${peakingIntensity.roundToInt()}%", color = Color.White, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                }
-                Slider(
-                    value = peakingIntensity,
-                    onValueChange = onChangeIntensity,
-                    valueRange = 10f..100f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = MonoYellow,
-                        activeTrackColor = MonoYellow,
-                        inactiveTrackColor = MonoZinc800
-                    )
-                )
-            }
-
-            Text(strings.peakingColor, color = Color.LightGray, fontSize = 12.sp)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (peakingEnabled) 1f else 0.48f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PeakingColorId.entries.forEach { c ->
-                    val selected = c == peakingColor
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(c.colorLong))
-                            .border(
-                                if (selected) 3.dp else 1.dp,
-                                if (selected) Color.White else Color.Black.copy(alpha = 0.4f),
-                                CircleShape
-                            )
-                            .clickable { onSelectColor(c) }
+                Column {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(strings.peakingSensitivity, color = Color.LightGray, fontSize = 12.sp)
+                        Text("${peakingSensitivity.roundToInt()}%", color = Color.White, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    Slider(
+                        value = peakingSensitivity,
+                        onValueChange = onChangeSensitivity,
+                        valueRange = 10f..100f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = MonoYellow,
+                            activeTrackColor = MonoYellow,
+                            inactiveTrackColor = MonoZinc800
+                        )
                     )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(strings.peakingSensitivityLow, color = Color.Gray, fontSize = 10.sp)
+                        Text(strings.peakingSensitivityHigh, color = Color.Gray, fontSize = 10.sp)
+                    }
+                }
+
+                Column {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(strings.peakingIntensity, color = Color.LightGray, fontSize = 12.sp)
+                        Text("${peakingIntensity.roundToInt()}%", color = Color.White, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    Slider(
+                        value = peakingIntensity,
+                        onValueChange = onChangeIntensity,
+                        valueRange = 10f..100f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = MonoYellow,
+                            activeTrackColor = MonoYellow,
+                            inactiveTrackColor = MonoZinc800
+                        )
+                    )
+                }
+
+                Text(strings.peakingColor, color = Color.LightGray, fontSize = 12.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    PeakingColorId.entries.forEach { c ->
+                        val selected = c == peakingColor
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(c.colorLong))
+                                .border(
+                                    if (selected) 3.dp else 1.dp,
+                                    if (selected) Color.White else Color.Black.copy(alpha = 0.4f),
+                                    CircleShape
+                                )
+                                .clickable { onSelectColor(c) }
+                        )
+                    }
                 }
             }
 

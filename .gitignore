@@ -60,3 +60,8 @@ lint/tmp/
 sync.ps1
 .kotlin/
 .idea/
+
+# Local scripts & Kotlin cache
+sync.ps1
+.kotlin/
+.idea/

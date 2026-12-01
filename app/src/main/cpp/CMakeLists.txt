@@ -100,6 +100,11 @@ target_compile_options(monolens_vulkan PRIVATE
     -Wno-unused-parameter
 )
 
+# Required for Android 15/16 16 KB page-size ELF PT_LOAD segment alignment across NDK versions
+target_link_options(monolens_vulkan PRIVATE
+    "-Wl,-z,max-page-size=16384"
+)
+
 find_library(VULKAN_LIB vulkan)
 find_library(JNIGRAPHICS_LIB jnigraphics)
 find_library(LOG_LIB log)

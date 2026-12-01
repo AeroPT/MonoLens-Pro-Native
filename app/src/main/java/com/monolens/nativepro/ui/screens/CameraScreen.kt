@@ -2,6 +2,7 @@ package com.monolens.nativepro.ui.screens
 
 import android.opengl.GLSurfaceView
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -95,6 +96,7 @@ import com.monolens.nativepro.viewmodel.MonoCameraViewModel
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -158,9 +160,22 @@ fun CameraScreen(
     var showCaptureModeSheet by remember { mutableStateOf(false) }
     var showPeakingPopover by remember { mutableStateOf(false) }
     var showManualFocusSlider by remember { mutableStateOf(false) }
+    var isAdjustingEffect by remember { mutableStateOf(false) }
     var viewfinderSize by remember { mutableStateOf(IntSize(1080, 1440)) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+
+    val effectiveAdjusting = isAdjustingEffect && activeTab != null
+    val dockBgAlpha by animateFloatAsState(
+        targetValue = if (effectiveAdjusting) 0f else 0.94f,
+        animationSpec = tween(90),
+        label = "dockBgAlpha"
+    )
+    val dockChromeAlpha by animateFloatAsState(
+        targetValue = if (effectiveAdjusting) 0.10f else 1f,
+        animationSpec = tween(90),
+        label = "dockChromeAlpha"
+    )
 
     val density = LocalDensity.current
     val isLandscape = levelOrientation.deviceRotationDeg == 90 || levelOrientation.deviceRotationDeg == 270
@@ -381,7 +396,7 @@ fun CameraScreen(
             )
 
             val hasLiveTelemetry = liveExposure.iso > 0 || liveExposure.exposureNs > 0L
-            if (scopeMode != ScopeMode.OFF || hasLiveTelemetry || isCapturing) {
+            if (scopeMode != ScopeMode.OFF || hasLiveTelemetry) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -580,26 +595,30 @@ fun CameraScreen(
                     }
                 }
             }
+        }
 
-            if (isCapturing) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .border(1.dp, MonoYellow.copy(alpha = 0.5f), RoundedCornerShape(50))
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CircularProgressIndicator(color = MonoYellow, modifier = Modifier.size(13.dp), strokeWidth = 2.dp)
-                    Text(
-                        text = if (captureMode == CaptureMode.SENSOR_MAX) strings.capturingSensor else strings.processingImage,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
+        // Capturing / Processing Status Overlay (floats over preview, zero HUD/preview resize)
+        if (isCapturing) {
+            val captureOverlayTopPx = max(topHudHeightPx, aspectFrame.top) + with(density) { 8.dp.roundToPx() }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset { IntOffset(0, captureOverlayTopPx) }
+                    .padding(horizontal = 12.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .border(1.dp, MonoYellow.copy(alpha = 0.55f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(color = MonoYellow, modifier = Modifier.size(13.dp), strokeWidth = 2.dp)
+                Text(
+                    text = if (captureMode == CaptureMode.SENSOR_MAX) strings.capturingSensor else strings.processingImage,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
             }
         }
 
@@ -638,7 +657,7 @@ fun CameraScreen(
                     bottomDockHeightPx = it.height
                     vm.updateFramingInsets(topHudHeightPx, bottomDockHeightPx)
                 }
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.94f))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = dockBgAlpha))))
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -665,9 +684,20 @@ fun CameraScreen(
                     onApplyRecipe = { vm.applyRecipe(it) },
                     onSaveCustomRecipe = { vm.saveCustomRecipe(it) },
                     onDeleteCustomRecipe = { vm.deleteCustomRecipe(it) },
-                    onClose = { vm.closeDrawer() }
+                    onAdjustingChange = { isAdjustingEffect = it },
+                    onClose = {
+                        isAdjustingEffect = false
+                        vm.closeDrawer()
+                    }
                 )
             }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = dockChromeAlpha },
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
 
             // Optional Manual Focus Slider
             if (showManualFocusSlider && activeLens != null && activeLens!!.minFocusDistance > 0f) {
@@ -872,6 +902,7 @@ fun CameraScreen(
                         )
                     }
                 }
+            }
             }
         }
 

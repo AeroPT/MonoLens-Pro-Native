@@ -79,7 +79,10 @@ object CurveMath {
     }
 
     fun estimateToneMetrics(points: List<CurvePoint>): Pair<Float, Float> {
-        val lut = getCurveLut256(points)
+        return estimateToneMetricsFromLut(getCurveLut256(points))
+    }
+
+    fun estimateToneMetricsFromLut(lut: FloatArray): Pair<Float, Float> {
         val y0 = lut[0]
         val y25 = lut[64]
         val y75 = lut[191]
@@ -267,10 +270,13 @@ object CurveMath {
      * 256-entry byte LUT for live Histogram calculation on the CPU Y-plane.
      */
     fun generateByteLut256(settings: FilterSettings): IntArray {
-        val f = generateFloatLut1024(settings)
+        return generateByteLut256FromFloat1024(generateFloatLut1024(settings))
+    }
+
+    fun generateByteLut256FromFloat1024(floatLut1024: FloatArray): IntArray {
         return IntArray(256) { i ->
             val idx = ((i / 255f) * (GPU_LUT_SIZE - 1)).roundToInt().coerceIn(0, GPU_LUT_SIZE - 1)
-            (f[idx] * 255f).roundToInt().coerceIn(0, 255)
+            (floatLut1024[idx] * 255f).roundToInt().coerceIn(0, 255)
         }
     }
 }

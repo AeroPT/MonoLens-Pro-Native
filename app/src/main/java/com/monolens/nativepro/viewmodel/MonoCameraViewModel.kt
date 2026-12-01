@@ -248,6 +248,7 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
     private var timerJob: Job? = null
     private var toastJob: Job? = null
     private var reticleJob: Job? = null
+    private var saveFilterJob: Job? = null
 
     private var lastVfWidth = 1080
     private var lastVfHeight = 1440
@@ -868,20 +869,29 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
         _activeTab.value = null
     }
 
-    fun updateFilterSettings(newSettings: FilterSettings) {
+    fun updateFilterSettings(newSettings: FilterSettings, immediateSave: Boolean = false) {
         _filterSettings.value = newSettings
-        prefs.saveFilterSettings(newSettings)
-        byteLut256 = CurveMath.generateByteLut256(newSettings)
-        rendererRef?.updateFilterSettings(newSettings)
+        val floatLut = CurveMath.generateFloatLut1024(newSettings)
+        byteLut256 = CurveMath.generateByteLut256FromFloat1024(floatLut)
+        rendererRef?.updateFilterSettings(newSettings, floatLut)
+        saveFilterJob?.cancel()
+        if (immediateSave) {
+            prefs.saveFilterSettings(newSettings)
+        } else {
+            saveFilterJob = viewModelScope.launch(Dispatchers.IO) {
+                delay(250)
+                prefs.saveFilterSettings(newSettings)
+            }
+        }
     }
 
     fun resetFilterSettings() {
-        updateFilterSettings(FilterSettings())
+        updateFilterSettings(FilterSettings(), immediateSave = true)
         hapticLight()
     }
 
     fun applyRecipe(recipe: FilmRecipe) {
-        updateFilterSettings(recipe.settings)
+        updateFilterSettings(recipe.settings, immediateSave = true)
         hapticLight()
     }
 

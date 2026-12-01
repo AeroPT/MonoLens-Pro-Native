@@ -1,28 +1,62 @@
-@"
-# Gradle & Build outputs
+# Built application files
+*.apk
+*.aar
+*.ap_
+*.aab
+*.keystore
+*.jks
+node_modules/
+
+# Files for the ART/Dalvik VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+
+# Gradle files
 .gradle/
 build/
 app/build/
-captures/
-.externalNativeBuild/
-.cxx/
+
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Proguard / Logs
+proguard/
+*.log
 
 # Android Studio / IntelliJ
-.idea/
 *.iml
-*.iws
-*.ipr
-out/
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/gradle.xml
+.idea/assetWizardSettings.xml
+.idea/dictionaries
+.idea/libraries
+.idea/caches
+.idea/modules.xml
+.idea/navEditor.xml
+.navigation/
+captures/
 
-# Local environment & keys
-local.properties
-*.jks
-*.keystore
+# External native build / CMake / NDK cache
+.externalNativeBuild/
+.cxx/
+app/.cxx/
 
-# System & local helper scripts
-.DS_Store
-Thumbs.db
+# Lint & Profiling
+lint/intermediates/
+lint/generated/
+lint/outputs/
+lint/tmp/
+*.hprof
+
+# Local scripts & Kotlin cache
 sync.ps1
-install-16k.ps1
-*.apk
-"@ | Set-Content -Path ".gitignore" -Encoding UTF8
+.kotlin/
+.idea/

@@ -1,10 +1,15 @@
 package com.monolens.nativepro.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,14 +32,18 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -53,7 +61,6 @@ import com.monolens.nativepro.ui.theme.MonoYellow
 import com.monolens.nativepro.ui.theme.MonoZinc800
 import com.monolens.nativepro.ui.theme.MonoZinc900
 import java.util.Locale
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @Composable
@@ -77,19 +84,54 @@ fun ControlsDrawer(
     onApplyRecipe: (FilmRecipe) -> Unit,
     onSaveCustomRecipe: (String) -> Unit,
     onDeleteCustomRecipe: (String) -> Unit,
+    onAdjustingChange: (Boolean) -> Unit = {},
     onClose: () -> Unit
 ) {
+    var curvesInteracting by remember(activeTab) { mutableStateOf(false) }
+    var activeSliderId by remember(activeTab) { mutableStateOf<String?>(null) }
+    val isAdjusting = curvesInteracting || activeSliderId != null
+
+    val latestOnAdjustingChange by rememberUpdatedState(onAdjustingChange)
+    LaunchedEffect(isAdjusting) {
+        latestOnAdjustingChange(isAdjusting)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnAdjustingChange(false) }
+    }
+
+    val drawerBgAlpha by animateFloatAsState(
+        targetValue = if (isAdjusting) 0f else 0.96f,
+        animationSpec = tween(90),
+        label = "drawerBgAlpha"
+    )
+    val drawerBorderAlpha by animateFloatAsState(
+        targetValue = if (isAdjusting) 0f else 0.12f,
+        animationSpec = tween(90),
+        label = "drawerBorderAlpha"
+    )
+    val chromeAlpha by animateFloatAsState(
+        targetValue = if (isAdjusting) 0.10f else 1f,
+        animationSpec = tween(90),
+        label = "drawerChromeAlpha"
+    )
+
+    val onSliderInteracting: (String, Boolean) -> Unit = { id, active ->
+        activeSliderId = if (active) id else if (activeSliderId == id) null else activeSliderId
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .background(MonoZinc900.copy(alpha = 0.96f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .background(MonoZinc900.copy(alpha = drawerBgAlpha))
+            .border(1.dp, Color.White.copy(alpha = drawerBorderAlpha), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         // Header
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { alpha = chromeAlpha },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -145,7 +187,9 @@ fun ControlsDrawer(
                     strings = strings,
                     onChangePoints = { pts ->
                         onChangeFilterSettings(filterSettings.copy(curvePoints = pts))
-                    }
+                    },
+                    onInteractingChange = { curvesInteracting = it },
+                    transparentMode = isAdjusting
                 )
             }
 
@@ -157,6 +201,9 @@ fun ControlsDrawer(
                     ev = ev,
                     activeLens = activeLens,
                     strings = strings,
+                    chromeAlpha = chromeAlpha,
+                    activeSliderId = activeSliderId,
+                    onSliderInteracting = onSliderInteracting,
                     onChangeExposureMode = onChangeExposureMode,
                     onChangeManualExposure = onChangeManualExposure,
                     onChangeEv = onChangeEv
@@ -167,6 +214,8 @@ fun ControlsDrawer(
                 LevelsTabContent(
                     settings = filterSettings,
                     strings = strings,
+                    activeSliderId = activeSliderId,
+                    onSliderInteracting = onSliderInteracting,
                     onChange = onChangeFilterSettings
                 )
             }
@@ -177,6 +226,9 @@ fun ControlsDrawer(
                     customRecipes = customRecipes,
                     lang = lang,
                     strings = strings,
+                    chromeAlpha = chromeAlpha,
+                    activeSliderId = activeSliderId,
+                    onSliderInteracting = onSliderInteracting,
                     onChange = onChangeFilterSettings,
                     onApplyRecipe = onApplyRecipe,
                     onSaveCustomRecipe = onSaveCustomRecipe,
@@ -195,6 +247,9 @@ private fun ExposureTabContent(
     ev: Float,
     activeLens: LensOption?,
     strings: AppStrings,
+    chromeAlpha: Float,
+    activeSliderId: String?,
+    onSliderInteracting: (String, Boolean) -> Unit,
     onChangeExposureMode: (ExposureMode) -> Unit,
     onChangeManualExposure: (Long, Int) -> Unit,
     onChangeEv: (Float) -> Unit
@@ -203,6 +258,7 @@ private fun ExposureTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = chromeAlpha }
                 .clip(RoundedCornerShape(10.dp))
                 .background(MonoZinc800)
                 .padding(3.dp),
@@ -252,7 +308,10 @@ private fun ExposureTabContent(
                 value = ev,
                 range = -2.0f..2.0f,
                 onValueChange = onChangeEv,
-                onDoubleTapReset = { onChangeEv(0f) }
+                onDoubleTapReset = { onChangeEv(0f) },
+                onInteractingChange = { onSliderInteracting("ev", it) },
+                dimmed = activeSliderId != null && activeSliderId != "ev",
+                transparentActive = activeSliderId == "ev"
             )
         } else {
             val minExpNs = (activeLens?.exposureRangeNs?.first ?: 100_000L).toDouble()
@@ -270,7 +329,10 @@ private fun ExposureTabContent(
                     val ns = kotlin.math.exp(logMin + norm * (logMax - logMin)).toLong()
                     onChangeManualExposure(ns, manualIso)
                 },
-                onDoubleTapReset = { onChangeManualExposure(12_500_000L, manualIso) }
+                onDoubleTapReset = { onChangeManualExposure(12_500_000L, manualIso) },
+                onInteractingChange = { onSliderInteracting("shutter", it) },
+                dimmed = activeSliderId != null && activeSliderId != "shutter",
+                transparentActive = activeSliderId == "shutter"
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -283,7 +345,10 @@ private fun ExposureTabContent(
                 value = manualIso.toFloat().coerceIn(minIso, maxIso),
                 range = minIso..maxIso,
                 onValueChange = { v -> onChangeManualExposure(manualExposureNs, v.roundToInt()) },
-                onDoubleTapReset = { onChangeManualExposure(manualExposureNs, 200.coerceIn(minIso.toInt(), maxIso.toInt())) }
+                onDoubleTapReset = { onChangeManualExposure(manualExposureNs, 200.coerceIn(minIso.toInt(), maxIso.toInt())) },
+                onInteractingChange = { onSliderInteracting("iso", it) },
+                dimmed = activeSliderId != null && activeSliderId != "iso",
+                transparentActive = activeSliderId == "iso"
             )
         }
     }
@@ -293,6 +358,8 @@ private fun ExposureTabContent(
 private fun LevelsTabContent(
     settings: FilterSettings,
     strings: AppStrings,
+    activeSliderId: String?,
+    onSliderInteracting: (String, Boolean) -> Unit,
     onChange: (FilterSettings) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -305,7 +372,10 @@ private fun LevelsTabContent(
                 val bp = v.coerceAtMost(settings.whitePoint - 10f)
                 onChange(settings.copy(blackPoint = bp))
             },
-            onDoubleTapReset = { onChange(settings.copy(blackPoint = 0f)) }
+            onDoubleTapReset = { onChange(settings.copy(blackPoint = 0f)) },
+            onInteractingChange = { onSliderInteracting("blackPoint", it) },
+            dimmed = activeSliderId != null && activeSliderId != "blackPoint",
+            transparentActive = activeSliderId == "blackPoint"
         )
         TactileSliderRow(
             label = strings.curveInputWhite,
@@ -316,7 +386,10 @@ private fun LevelsTabContent(
                 val wp = v.coerceAtLeast(settings.blackPoint + 10f)
                 onChange(settings.copy(whitePoint = wp))
             },
-            onDoubleTapReset = { onChange(settings.copy(whitePoint = 255f)) }
+            onDoubleTapReset = { onChange(settings.copy(whitePoint = 255f)) },
+            onInteractingChange = { onSliderInteracting("whitePoint", it) },
+            dimmed = activeSliderId != null && activeSliderId != "whitePoint",
+            transparentActive = activeSliderId == "whitePoint"
         )
         TactileSliderRow(
             label = strings.curveMidtones,
@@ -324,7 +397,10 @@ private fun LevelsTabContent(
             value = settings.midTone,
             range = 0.4f..2.2f,
             onValueChange = { v -> onChange(settings.copy(midTone = v)) },
-            onDoubleTapReset = { onChange(settings.copy(midTone = 1.0f)) }
+            onDoubleTapReset = { onChange(settings.copy(midTone = 1.0f)) },
+            onInteractingChange = { onSliderInteracting("midTone", it) },
+            dimmed = activeSliderId != null && activeSliderId != "midTone",
+            transparentActive = activeSliderId == "midTone"
         )
         TactileSliderRow(
             label = strings.curveContrast,
@@ -332,7 +408,10 @@ private fun LevelsTabContent(
             value = settings.contrast,
             range = 0.5f..1.8f,
             onValueChange = { v -> onChange(settings.copy(contrast = v)) },
-            onDoubleTapReset = { onChange(settings.copy(contrast = 1.0f)) }
+            onDoubleTapReset = { onChange(settings.copy(contrast = 1.0f)) },
+            onInteractingChange = { onSliderInteracting("contrast", it) },
+            dimmed = activeSliderId != null && activeSliderId != "contrast",
+            transparentActive = activeSliderId == "contrast"
         )
     }
 }
@@ -343,6 +422,9 @@ private fun FilmTabContent(
     customRecipes: List<FilmRecipe>,
     lang: AppLang,
     strings: AppStrings,
+    chromeAlpha: Float,
+    activeSliderId: String?,
+    onSliderInteracting: (String, Boolean) -> Unit,
     onChange: (FilterSettings) -> Unit,
     onApplyRecipe: (FilmRecipe) -> Unit,
     onSaveCustomRecipe: (String) -> Unit,
@@ -351,110 +433,112 @@ private fun FilmTabContent(
     var recipeName by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(strings.opticalBwFilter, color = Color.LightGray, fontSize = 11.sp)
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            BwFilters.ALL.forEach { def ->
-                val selected = settings.colorFilter == def.id
-                val label = if (lang == AppLang.EN) def.shortEn else def.shortPt
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) Color.White else MonoZinc800)
-                        .clickable { onChange(settings.copy(colorFilter = def.id)) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
+        Column(modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = chromeAlpha }) {
+            Text(strings.opticalBwFilter, color = Color.LightGray, fontSize = 11.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BwFilters.ALL.forEach { def ->
+                    val selected = settings.colorFilter == def.id
+                    val label = if (lang == AppLang.EN) def.shortEn else def.shortPt
+                    Row(
                         modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(Color(def.swatchColor))
-                            .border(1.dp, Color.Black.copy(alpha = 0.4f), CircleShape)
-                    )
-                    Text(
-                        text = label,
-                        color = if (selected) Color.Black else Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(strings.filmRecipes, color = Color.LightGray, fontSize = 11.sp)
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            (BwFilters.BUILT_IN_RECIPES + customRecipes).forEach { recipe ->
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MonoZinc800)
-                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(10.dp))
-                        .clickable { onApplyRecipe(recipe) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(recipe.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    if (!recipe.isBuiltIn) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = null,
-                            tint = Color.Gray,
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) Color.White else MonoZinc800)
+                            .clickable { onChange(settings.copy(colorFilter = def.id)) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .size(13.dp)
-                                .clickable { onDeleteCustomRecipe(recipe.id) }
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Color(def.swatchColor))
+                                .border(1.dp, Color.Black.copy(alpha = 0.4f), CircleShape)
+                        )
+                        Text(
+                            text = label,
+                            color = if (selected) Color.Black else Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = recipeName,
-                onValueChange = { recipeName = it },
-                placeholder = { Text(strings.recipePlaceholder, fontSize = 11.sp, color = Color.Gray) },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = MonoYellow,
-                    unfocusedBorderColor = MonoZinc800
-                ),
-                modifier = Modifier.weight(1f)
-            )
-            Box(
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(strings.filmRecipes, color = Color.LightGray, fontSize = 11.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MonoYellow)
-                    .clickable {
-                        if (recipeName.isNotBlank()) {
-                            onSaveCustomRecipe(recipeName)
-                            recipeName = ""
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                (BwFilters.BUILT_IN_RECIPES + customRecipes).forEach { recipe ->
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MonoZinc800)
+                            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(10.dp))
+                            .clickable { onApplyRecipe(recipe) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(recipe.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        if (!recipe.isBuiltIn) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = null,
+                                tint = Color.Gray,
+                                modifier = Modifier
+                                    .size(13.dp)
+                                    .clickable { onDeleteCustomRecipe(recipe.id) }
+                            )
                         }
                     }
-                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(strings.saveRecipe, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = recipeName,
+                    onValueChange = { recipeName = it },
+                    placeholder = { Text(strings.recipePlaceholder, fontSize = 11.sp, color = Color.Gray) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = MonoYellow,
+                        unfocusedBorderColor = MonoZinc800
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MonoYellow)
+                        .clickable {
+                            if (recipeName.isNotBlank()) {
+                                onSaveCustomRecipe(recipeName)
+                                recipeName = ""
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                ) {
+                    Text(strings.saveRecipe, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -465,7 +549,10 @@ private fun FilmTabContent(
             value = settings.grain,
             range = 0f..1f,
             onValueChange = { v -> onChange(settings.copy(grain = v)) },
-            onDoubleTapReset = { onChange(settings.copy(grain = 0f)) }
+            onDoubleTapReset = { onChange(settings.copy(grain = 0f)) },
+            onInteractingChange = { onSliderInteracting("grain", it) },
+            dimmed = activeSliderId != null && activeSliderId != "grain",
+            transparentActive = activeSliderId == "grain"
         )
         TactileSliderRow(
             label = strings.vignette,
@@ -473,7 +560,10 @@ private fun FilmTabContent(
             value = settings.vignette,
             range = 0f..1f,
             onValueChange = { v -> onChange(settings.copy(vignette = v)) },
-            onDoubleTapReset = { onChange(settings.copy(vignette = 0f)) }
+            onDoubleTapReset = { onChange(settings.copy(vignette = 0f)) },
+            onInteractingChange = { onSliderInteracting("vignette", it) },
+            dimmed = activeSliderId != null && activeSliderId != "vignette",
+            transparentActive = activeSliderId == "vignette"
         )
     }
 }
@@ -485,30 +575,81 @@ fun TactileSliderRow(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
-    onDoubleTapReset: () -> Unit
+    onDoubleTapReset: () -> Unit,
+    onInteractingChange: (Boolean) -> Unit = {},
+    dimmed: Boolean = false,
+    transparentActive: Boolean = false
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val isInteracting = isPressed || isDragged
+
+    val latestOnInteracting by rememberUpdatedState(onInteractingChange)
+    LaunchedEffect(isInteracting) {
+        latestOnInteracting(isInteracting)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnInteracting(false) }
+    }
+
+    val rowAlpha by animateFloatAsState(
+        targetValue = if (dimmed) 0.10f else 1f,
+        animationSpec = tween(90),
+        label = "sliderRowAlpha"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = rowAlpha }
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = { onDoubleTapReset() })
             }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label, color = Color.LightGray, fontSize = 11.sp)
-            Text(valueText, color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text(
+                text = label,
+                color = if (transparentActive) Color.White else Color.LightGray,
+                fontSize = 11.sp,
+                modifier = if (transparentActive) {
+                    Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                } else {
+                    Modifier
+                }
+            )
+            Text(
+                text = valueText,
+                color = if (transparentActive) MonoYellow else Color.White,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = if (transparentActive) FontWeight.Bold else FontWeight.Normal,
+                modifier = if (transparentActive) {
+                    Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                } else {
+                    Modifier
+                }
+            )
         }
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,
+            interactionSource = interactionSource,
             colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = MonoZinc800
+                thumbColor = if (transparentActive) MonoYellow else Color.White,
+                activeTrackColor = if (transparentActive) Color.White.copy(alpha = 0.45f) else Color.White,
+                inactiveTrackColor = if (transparentActive) Color.White.copy(alpha = 0.14f) else MonoZinc800
             )
         )
     }

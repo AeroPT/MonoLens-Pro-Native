@@ -124,9 +124,10 @@ class MonoGlRenderer(
 
     private val pendingSnapshots = ConcurrentLinkedQueue<SnapshotRequest>()
 
-    fun updateFilterSettings(settings: FilterSettings) {
+    fun updateFilterSettings(settings: FilterSettings, precomputedFloatLut1024: FloatArray? = null) {
         filterSettings = settings
-        packedLutBytes = CurveMath.packLutRgba8(CurveMath.generateFloatLut1024(settings))
+        val floatLut = precomputedFloatLut1024 ?: CurveMath.generateFloatLut1024(settings)
+        packedLutBytes = CurveMath.packLutRgba8(floatLut)
         lutDirty = true
         onRequestRender()
     }

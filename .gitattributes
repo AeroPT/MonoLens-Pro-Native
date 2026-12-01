@@ -1,12 +1,7 @@
-# Normaliza todos os ficheiros de texto para LF no repositório
 * text=auto eol=lf
-
-# Scripts nativos Windows mantêm CRLF
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
-
-# Binários intocados
 *.png binary
 *.jpg binary
 *.jpeg binary

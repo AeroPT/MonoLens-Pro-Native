@@ -135,25 +135,11 @@ fun CameraScreen(
     var showCaptureModeSheet by remember { mutableStateOf(false) }
     var showPeakingPopover by remember { mutableStateOf(false) }
     var showManualFocusSlider by remember { mutableStateOf(false) }
-    var isAdjustingEffect by remember { mutableStateOf(false) }
     var viewfinderSize by remember { mutableStateOf(IntSize(1080, 1440)) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
 
-    val effectiveAdjusting = isAdjustingEffect && activeTab != null
-    val dockBgAlpha by animateFloatAsState(
-        targetValue = if (effectiveAdjusting) 0f else 0.94f,
-        animationSpec = tween(90),
-        label = "dockBgAlpha"
-    )
-    val dockChromeAlpha by animateFloatAsState(
-        targetValue = if (effectiveAdjusting) 0.10f else 1f,
-        animationSpec = tween(90),
-        label = "dockChromeAlpha"
-    )
-
-    val density = LocalDensity.current
-    val isLandscape = levelOrientation.deviceRotationDeg == 90 || levelOrientation.deviceRotationDeg == 270
+    val isLandscape = deviceRotationDeg == 90 || deviceRotationDeg == 270
     val aspectFrame = AspectFrameMath.computeScreenFrame(
         containerW = viewfinderSize.width,
         containerH = viewfinderSize.height,
@@ -655,10 +641,26 @@ private fun CameraTelemetryRow(
                 )
             }
         }
+    }
+}
 
-        // Capturing / Processing Status Overlay (floats over preview, zero HUD/preview resize)
+@Composable
+private fun CameraStatusOverlays(
+    vm: MonoCameraViewModel,
+    strings: com.monolens.nativepro.i18n.AppStrings,
+    captureMode: CaptureMode,
+    aspectFrameTop: Int,
+    topHudHeightPx: Int,
+    uiRot: Float
+) {
+    val isCapturing by vm.isCapturing.collectAsState()
+    val countdown by vm.countdownRemaining.collectAsState()
+    val toastMessage by vm.toastMessage.collectAsState()
+    val density = LocalDensity.current
+
+    Box(modifier = Modifier.fillMaxSize()) {
         if (isCapturing) {
-            val captureOverlayTopPx = max(topHudHeightPx, aspectFrame.top) + with(density) { 8.dp.roundToPx() }
+            val captureOverlayTopPx = max(topHudHeightPx, aspectFrameTop) + with(density) { 8.dp.roundToPx() }
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -800,83 +802,19 @@ private fun CameraBottomDockSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .onSizeChanged {
-                    bottomDockHeightPx = it.height
-                    vm.updateFramingInsets(topHudHeightPx, bottomDockHeightPx)
-                }
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = dockBgAlpha))))
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .graphicsLayer { alpha = dockChromeAlpha },
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Controls Drawer (if open)
-            activeTab?.let { tab ->
-                ControlsDrawer(
-                    activeTab = tab,
-                    filterSettings = filterSettings,
-                    histogramBins = histogramBins,
-                    exposureMode = exposureMode,
-                    manualExposureNs = manualExposureNs,
-                    manualIso = manualIso,
-                    ev = ev,
-                    activeLens = activeLens,
-                    customRecipes = customRecipes,
-                    lang = lang,
-                    strings = strings,
-                    onChangeFilterSettings = { vm.updateFilterSettings(it) },
-                    onResetFilters = { vm.resetFilterSettings() },
-                    onChangeExposureMode = { vm.setExposureMode(it) },
-                    onChangeManualExposure = { ns, iso -> vm.setManualShutterAndIso(ns, iso) },
-                    onChangeEv = { vm.setEv(it) },
-                    onApplyRecipe = { vm.applyRecipe(it) },
-                    onSaveCustomRecipe = { vm.saveCustomRecipe(it) },
-                    onDeleteCustomRecipe = { vm.deleteCustomRecipe(it) },
-                    onAdjustingChange = { isAdjustingEffect = it },
-                    onClose = {
-                        isAdjustingEffect = false
-                        vm.closeDrawer()
-                    }
+            if (showManualFocusSlider && activeLens != null && activeLens.minFocusDistance > 0f) {
+                ManualFocusSliderRow(
+                    maxDist = activeLens.minFocusDistance,
+                    manualFocusDist = manualFocusDist,
+                    autoFocusLabel = strings.autoFocusLabel,
+                    onReset = { vm.setManualFocusDistance(null) },
+                    onChange = { vm.setManualFocusDistance(it) }
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { alpha = dockChromeAlpha },
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-
-            // Optional Manual Focus Slider
-            if (showManualFocusSlider && activeLens != null && activeLens!!.minFocusDistance > 0f) {
-                val maxDist = activeLens!!.minFocusDistance
-                val curDist = manualFocusDist ?: 0f
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MonoZinc900.copy(alpha = 0.85f))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = if (manualFocusDist == null) strings.autoFocusLabel else String.format(Locale.US, "%.1f D", curDist),
-                        color = if (manualFocusDist == null) Color.LightGray else MonoYellow,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.clickable { vm.setManualFocusDistance(null) }
-                    )
-                    Slider(
-                        value = curDist.coerceIn(0f, maxDist),
-                        onValueChange = { vm.setManualFocusDistance(it) },
-                        valueRange = 0f..maxDist,
-                        colors = SliderDefaults.colors(thumbColor = MonoYellow, activeTrackColor = MonoYellow, inactiveTrackColor = MonoZinc800),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // Logarithmic Lens & Zoom Ruler Bar
             activeLens?.let { lens ->
                 LogarithmicZoomBar(
                     lens = lens,
@@ -895,135 +833,16 @@ private fun CameraBottomDockSection(
                 onSelectTab = { vm.toggleTab(it) }
             )
 
-            // Shutter Row (Gallery | Shutter | Front/Back + MF)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Gallery Thumbnail + optional ZSL Queue Badge
-                val pendingQueueCount = photos.count {
-                    it.burstStatus == BurstStatus.PENDING || it.burstStatus == BurstStatus.PROCESSING
-                }
-                Box(
-                    modifier = Modifier.size(54.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MonoZinc900)
-                            .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                            .clickable { vm.openGallery() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val latest = photos.firstOrNull()
-                        if (latest != null) {
-                            AsyncImage(
-                                model = File(latest.thumbnailPath),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { rotationZ = uiRot }
-                            )
-                        } else {
-                            Icon(
-                                Icons.Default.PhotoLibrary,
-                                contentDescription = null,
-                                tint = Color.LightGray,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .graphicsLayer { rotationZ = uiRot }
-                            )
-                        }
-                    }
-                    if (pendingQueueCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 4.dp, y = (-4).dp)
-                                .clip(CircleShape)
-                                .background(MonoYellow)
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "$pendingQueueCount",
-                                color = Color.Black,
-                                fontSize = 9.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                }
-
-                // Tactile Monochrome Shutter Button
-                Box(
-                    modifier = Modifier
-                        .size(74.dp)
-                        .clip(CircleShape)
-                        .border(3.5.dp, Color.White, CircleShape)
-                        .padding(6.dp)
-                        .clip(CircleShape)
-                        .background(if (countdown != null) MonoYellow else Color.White)
-                        .clickable(enabled = !isCapturing) { vm.onShutterPressed() }
-                )
-
-                // Right Quick Actions: MF toggle & Front/Back camera switch
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(if (showManualFocusSlider || manualFocusDist != null) MonoYellow else MonoZinc900)
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                            .clickable { showManualFocusSlider = !showManualFocusSlider },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.CenterFocusStrong,
-                            contentDescription = strings.manualFocus,
-                            tint = if (showManualFocusSlider || manualFocusDist != null) Color.Black else Color.White,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .graphicsLayer { rotationZ = uiRot }
-                        )
-                    }
-
-                    val canSwitch = lenses.size > 1
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MonoZinc900)
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                            .clickable(enabled = canSwitch) {
-                                val cur = activeLens ?: return@clickable
-                                val target = if (cur.isFront) {
-                                    lenses.firstOrNull { !it.isFront }
-                                } else {
-                                    lenses.firstOrNull { it.isFront } ?: lenses.firstOrNull { it.cameraId != cur.cameraId }
-                                }
-                                if (target != null) vm.selectLens(target)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Cameraswitch,
-                            contentDescription = null,
-                            tint = if (canSwitch) Color.White else Color.Gray,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .graphicsLayer { rotationZ = uiRot }
-                        )
-                    }
-                }
-            }
-            }
+            CameraShutterRow(
+                vm = vm,
+                strings = strings,
+                lenses = lenses,
+                activeLens = activeLens,
+                showManualFocusSlider = showManualFocusSlider,
+                manualFocusDist = manualFocusDist,
+                uiRot = uiRot,
+                onToggleManualFocusSlider = onToggleManualFocusSlider
+            )
         }
     }
 }

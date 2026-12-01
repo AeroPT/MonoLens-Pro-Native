@@ -341,108 +341,12 @@ private fun CameraViewfinderLayer(
         val frameHeightDp = with(density) { aspectFrame.height.toDp() }
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .onSizeChanged {
-                    topHudHeightPx = it.height
-                    vm.updateFramingInsets(topHudHeightPx, bottomDockHeightPx)
-                }
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)))
-                .statusBarsPadding()
-                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            TopHudBar(
-                captureMode = captureMode,
-                captureDng = captureDng,
-                focusMode = focusMode,
-                peakingEnabled = peakingEnabled,
-                peakingColor = peakingColor,
-                zebrasEnabled = zebrasEnabled,
-                timerSeconds = timerSeconds,
-                quickSettingsOpen = showQuickSettings,
-                strings = strings,
-                onOpenCaptureMode = {
-                    showQuickSettings = false
-                    showCaptureModeSheet = true
-                },
-                onToggleFocusMode = { vm.toggleFocusMode() },
-                onOpenPeaking = {
-                    showQuickSettings = false
-                    showPeakingPopover = true
-                },
-                onCycleTimer = { vm.cycleTimer() },
-                onToggleQuickSettings = { showQuickSettings = !showQuickSettings },
-                onSetQuickSettingsOpen = { showQuickSettings = it }
-            )
-
-            val hasLiveTelemetry = liveExposure.iso > 0 || liveExposure.exposureNs > 0L
-            if (scopeMode != ScopeMode.OFF || hasLiveTelemetry) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (scopeMode != ScopeMode.OFF) {
-                        val scopeShort = if (scopeMode == ScopeMode.WAVEFORM) strings.scopeWaveShort else strings.scopeHistShort
-                        if (histogramCompact) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black.copy(alpha = 0.52f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                                    .combinedClickable(
-                                        onClick = { histogramCompact = false },
-                                        onLongClick = { vm.cycleScopeMode() }
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Equalizer,
-                                    contentDescription = strings.scopeLabel,
-                                    tint = Color.White.copy(alpha = 0.78f),
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = scopeShort,
-                                    color = Color.White.copy(alpha = 0.78f),
-                                    fontSize = 9.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .width(if (scopeMode == ScopeMode.WAVEFORM) 108.dp else 96.dp)
-                                    .height(if (scopeMode == ScopeMode.WAVEFORM) 42.dp else 38.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black.copy(alpha = 0.50f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                                    .combinedClickable(
-                                        onClick = { histogramCompact = true },
-                                        onLongClick = { vm.cycleScopeMode() }
-                                    )
-                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                            ) {
-                                LumaScopeView(
-                                    scopeMode = scopeMode,
-                                    histogramBins = histogramBins,
-                                    waveform = waveform,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Text(
-                                    text = scopeShort,
-                                    color = Color.White.copy(alpha = 0.45f),
-                                    fontSize = 7.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.align(Alignment.TopEnd)
-                                )
-                            }
-                        }
+                .offset { IntOffset(aspectFrame.left, aspectFrame.top) }
+                .width(frameWidthDp)
+                .height(frameHeightDp)
+                .then(
+                    if (aspectRatio != AspectRatioMode.RATIO_4_3) {
+                        Modifier.border(0.75.dp, Color.White.copy(alpha = 0.24f))
                     } else {
                         Modifier
                     }
@@ -640,6 +544,218 @@ private fun CameraTelemetryRow(
                     onClick = { vm.toggleEttr() }
                 )
             }
+
+            if (hasLiveTelemetry) {
+                LiveExposureTelemetryPill(
+                    liveExposure = liveExposure,
+                    exposureMode = exposureMode,
+                    aeLocked = aeLocked,
+                    aeLockLabel = strings.aeLockLabel,
+                    onToggleAeLock = { vm.toggleAeLock() }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CameraScopeBox(
+    vm: MonoCameraViewModel,
+    scopeMode: ScopeMode,
+    histogramCompact: Boolean,
+    strings: com.monolens.nativepro.i18n.AppStrings,
+    onToggleCompact: () -> Unit
+) {
+    val scopeShort = if (scopeMode == ScopeMode.WAVEFORM) strings.scopeWaveShort else strings.scopeHistShort
+    if (histogramCompact) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = 0.52f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                .combinedClickable(
+                    onClick = onToggleCompact,
+                    onLongClick = { vm.cycleScopeMode() }
+                )
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Equalizer,
+                contentDescription = strings.scopeLabel,
+                tint = Color.White.copy(alpha = 0.78f),
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = scopeShort,
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    } else {
+        val histogramBins by vm.histogramBins.collectAsState()
+        val waveform by vm.waveform.collectAsState()
+        Box(
+            modifier = Modifier
+                .width(if (scopeMode == ScopeMode.WAVEFORM) 108.dp else 96.dp)
+                .height(if (scopeMode == ScopeMode.WAVEFORM) 42.dp else 38.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = 0.50f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                .combinedClickable(
+                    onClick = onToggleCompact,
+                    onLongClick = { vm.cycleScopeMode() }
+                )
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+        ) {
+            LumaScopeView(
+                scopeMode = scopeMode,
+                histogramBins = histogramBins,
+                waveform = waveform,
+                modifier = Modifier.fillMaxSize()
+            )
+            Text(
+                text = scopeShort,
+                color = Color.White.copy(alpha = 0.45f),
+                fontSize = 7.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EttrBadgePill(
+    ettrEnabled: Boolean,
+    ettrTrimEv: Float,
+    clippingWarn: Boolean,
+    ettrShort: String,
+    onClick: () -> Unit
+) {
+    val ettrText = if (ettrEnabled && abs(ettrTrimEv) >= 0.15f) {
+        String.format(Locale.US, "%s %+.1f", ettrShort, ettrTrimEv)
+    } else {
+        ettrShort
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(
+                if (ettrEnabled) MonoEmerald.copy(alpha = 0.22f)
+                else Color.Black.copy(alpha = 0.46f)
+            )
+            .border(
+                1.dp,
+                when {
+                    clippingWarn -> MonoRed.copy(alpha = 0.85f)
+                    ettrEnabled -> MonoEmerald.copy(alpha = 0.78f)
+                    else -> Color.White.copy(alpha = 0.12f)
+                },
+                RoundedCornerShape(7.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        if (clippingWarn) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(MonoRed)
+            )
+        }
+        Text(
+            text = ettrText,
+            color = if (ettrEnabled) MonoEmerald else Color.White.copy(alpha = 0.65f),
+            fontSize = 8.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun LiveExposureTelemetryPill(
+    liveExposure: com.monolens.nativepro.model.LiveExposureInfo,
+    exposureMode: ExposureMode,
+    aeLocked: Boolean,
+    aeLockLabel: String,
+    onToggleAeLock: () -> Unit
+) {
+    val shutterTxt = formatLiveShutter(liveExposure.exposureNs)
+    val isoTxt = if (liveExposure.iso > 0) "ISO ${liveExposure.iso}" else "ISO --"
+    val fTxt = if (liveExposure.aperture > 0f) {
+        String.format(Locale.US, " · f/%.1f", liveExposure.aperture)
+    } else {
+        ""
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.50f))
+            .border(
+                1.dp,
+                if (aeLocked) MonoYellow.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f),
+                RoundedCornerShape(8.dp)
+            )
+            .then(
+                if (exposureMode == ExposureMode.AUTO) Modifier.clickable(onClick = onToggleAeLock)
+                else Modifier
+            )
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = "$shutterTxt · $isoTxt$fTxt",
+            color = Color.White.copy(alpha = 0.88f),
+            fontSize = 9.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+        if (exposureMode == ExposureMode.AUTO) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(if (aeLocked) MonoYellow else Color.White.copy(alpha = 0.10f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (aeLocked) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = aeLockLabel,
+                        tint = Color.Black,
+                        modifier = Modifier.size(9.dp)
+                    )
+                }
+                Text(
+                    text = aeLockLabel,
+                    color = if (aeLocked) Color.Black else Color.White.copy(alpha = 0.72f),
+                    fontSize = 8.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        } else {
+            Text(
+                text = "M",
+                color = MonoYellow,
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.ExtraBold
+            )
         }
     }
 }

@@ -1,10 +1,11 @@
 # MonoLens Pro Native — Technical & Functional Specifications
 
-Native Android application for professional black & white (**Monochrome**) photography.  
+Native Android application for professional black & white (**Monochrome**) photography, **designed and optimized specifically for Google Pixel smartphones** (Pixel 6 – 11 series and newer).  
 Built with **Kotlin**, **Jetpack Compose**, **Camera2 API**, **OpenGL ES 3.0**, and **NDK C++20 + Vulkan 1.0 Compute**.  
 Zero WebView, zero hybrid bridges, and zero MJPEG streaming overhead.  
 Fully compliant with **16 KB memory pages** (Android 15 / 16) and **ARM64** architecture.
 
+> **Target Devices:** Google Pixel smartphones (Camera2 Level-3 multi-lens `RAW_SENSOR`, Vulkan 1.0 Compute, ARM64; transparent fallback on other compatible Android 8.0+ devices).  
 > **Application Identifier (Package ID):** `com.monolens.nativepro`  
 > **Side-by-side installation:** Coexists alongside the classic build (`com.monolens.pro`) without conflicts.
 
@@ -150,6 +151,7 @@ Fully compliant with **16 KB memory pages** (Android 15 / 16) and **ARM64** arch
 - Active Assist indicator (`PEAK / Z`).
 - Self-timer countdown badge (`3s` / `10s`).
 - Quick Settings drawer button with smooth 90° rotation animation.
+- Floating capture/processing indicator overlaid cleanly on top of the preview without resizing the top HUD or shifting viewfinder framing.
 - Dynamic margins avoiding the front camera punch-hole cutout.
 
 ### 5.2. Secondary Sub-HUD
@@ -195,13 +197,14 @@ Fully compliant with **16 KB memory pages** (Android 15 / 16) and **ARM64** arch
 
 ## 6. Controls Drawer & Film Recipes (`ControlsDrawer` & `CurvesEditor`)
 
-- **Filter Tab:** Instant switching between the 6 optical glass B&W filters.
-- **Curves Tab:** Interactive cubic spline curve editor for shadows, mid-tones, and highlights, plus Contrast and Gamma sliders.
-- **Texture Tab:** Continuous sliders for Film Grain and Optical Vignette.
-- **Recipes Tab (Film Recipes):**
-  - Factory-calibrated classic black & white film stock presets.
-  - Create, save, rename, and delete custom user recipes.
-  - Persistent storage in `SharedPreferences`.
+- **Curves Tab:** Interactive cubic spline curve editor with smooth relative point dragging, live coordinate readout, presets, and quick Shadows/Contrast sliders.
+- **Exposure Tab:** Auto EV (`±2.0 EV`) or full Manual Shutter Speed + ISO controls.
+- **Levels Tab:** Input Black Point, Input White Point, Mid-tones (Gamma), and Global Contrast sliders (double-tap any row to reset).
+- **Film Tab:**
+  - Instant switching between the 6 optical glass B&W filters.
+  - Factory-calibrated classic black & white film stock presets plus custom user recipes (create, save, delete) persisted in `SharedPreferences`.
+  - Continuous sliders for Film Grain and Optical Vignette.
+- **Transparent Live-Preview Mode:** While dragging curve points or any adjustment slider, the drawer and bottom dock fade smoothly to transparent so tonal changes can be evaluated in real time across the full viewfinder.
 
 ---
 

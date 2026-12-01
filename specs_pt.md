@@ -1,10 +1,11 @@
 # MonoLens Pro Native — Especificações Técnicas e Funcionais
 
-Aplicação Android nativa para fotografia profissional a preto e branco (**Monochrome**).  
+Aplicação Android nativa para fotografia profissional a preto e branco (**Monochrome**), **concebida e otimizada especificamente para smartphones Google Pixel** (séries Pixel 6 – 11 e posteriores).  
 Desenvolvida em **Kotlin**, **Jetpack Compose**, **Camera2 API**, **OpenGL ES 3.0** e **NDK C++20 + Vulkan 1.0 Compute**.  
 Zero WebView, zero pontes híbridas e zero overhead de streaming MJPEG.  
 Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetura **ARM64**.
 
+> **Dispositivos-Alvo:** Smartphones **Google Pixel** (Camera2 Level-3 multi-lente com `RAW_SENSOR`, Vulkan 1.0 Compute, ARM64; com fallback transparente noutros dispositivos Android 8.0+ compatíveis).  
 > **Identificador de Aplicação (Package ID):** `com.monolens.nativepro`  
 > **Instalação Paralela:** Coexiste lado a lado com a versão clássica (`com.monolens.pro`).
 
@@ -150,6 +151,7 @@ Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetur
 - Estado das assistências ativas (`PEAK / Z`).
 - Indicador de temporizador ativo (`3s` / `10s`).
 - Botão de acesso às Definições Rápidas com animação de rotação a 90°.
+- Indicador flutuante de captura/processamento sobreposto ao visor sem expandir a barra superior, evitando redimensionamentos ou saltos no enquadramento.
 - Margens dinâmicas que respeitam a câmara frontal (*punch-hole*) do ecrã.
 
 ### 5.2. Barra Secundária (Sub-HUD)
@@ -195,13 +197,14 @@ Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetur
 
 ## 6. Gaveta de Controlos e Receitas de Filme (`ControlsDrawer` & `CurvesEditor`)
 
-- **Separador Filtros:** Comutação instantânea entre os 6 filtros ópticos em vidro.
-- **Separador Curvas:** Editor interativo de curvas splines com controlo de sombras, meios-tons e altas luzes, além de sliders de Contraste e Gamma.
-- **Separador Textura:** Ajustes deslizantes contínuos para Grão de Filme e Vinheta Óptica.
-- **Separador Receitas (Film Recipes):**
-  - Emulações de rolos preto e branco integradas de fábrica.
-  - Criação, gravação personalizada, renomeação e eliminação de receitas do utilizador.
-  - Persistência permanente em `SharedPreferences`.
+- **Separador Curvas:** Editor interativo de curvas splines com arrasto relativo suave, leitura de coordenadas em tempo real, presets e sliders rápidos de Sombras e Contraste.
+- **Separador Exposição:** Compensação Auto EV (`±2.0 EV`) ou controlo manual completo de Velocidade de Obturação e ISO.
+- **Separador Níveis:** Sliders para Ponto Negro, Ponto Branco, Meios-Tons (Gamma) e Contraste global (duplo toque repõe o valor).
+- **Separador Filme:**
+  - Comutação instantânea entre os 6 filtros ópticos em vidro P&B.
+  - Emulações de rolos preto e branco integradas de fábrica e criação/remoção de receitas personalizadas persistidas em `SharedPreferences`.
+  - Ajustes deslizantes contínuos para Grão de Filme e Vinheta Óptica.
+- **Modo Transparente em Tempo Real:** Ao mover pontos das curvas ou qualquer slider de ajuste, o menu e a barra inferior tornam-se transparentes para permitir avaliar imediatamente o efeito sobre toda a pré-visualização.
 
 ---
 

@@ -1,7 +1,8 @@
-# MonoLens Pro Native
+# MonoLens Pro Native - Pixel Phones
 
-Native Android monochrome camera application built with **Kotlin**, **Jetpack Compose**, **Camera2 API**, **OpenGL ES 3.0**, and **NDK C++20 + Vulkan 1.0 Compute** — zero WebView, zero Capacitor bridge, and zero MJPEG streaming overhead.
+Native Android monochrome camera application **built and optimized specifically for Google Pixel smartphones** (Pixel 6 – 11 series and newer with Camera2 Level-3 multi-lens `RAW_SENSOR` pipelines, Vulkan 1.0 Compute, and 16 KB memory page support on Android 15/16+). Developed in **Kotlin**, **Jetpack Compose**, **Camera2 API**, **OpenGL ES 3.0**, and **NDK C++20 + Vulkan 1.0 Compute** .
 
+> **Target Devices:** Designed for **Google Pixel smartphones** (ARM64, Android 8.0+ / Android 15–16 16 KB page-size ready; compatible Camera2/Vulkan fallback supported on other ARM64 Android devices).  
 > **Side-by-side installation:** Configured with `applicationId = "com.monolens.nativepro"`, allowing seamless installation alongside the legacy build (`com.monolens.pro`) on the same device without conflicts.  
 > **Documentation:** Detailed functional and technical specifications are also available in [**English (`specs.md`)**](specs.md) and [**Portuguese (`specs_pt.md`)**](specs_pt.md).
 
@@ -102,18 +103,18 @@ Native Android monochrome camera application built with **Kotlin**, **Jetpack Co
 ---
 
 ### 5. Controls Drawer & Film Recipes (`ControlsDrawer.kt`, `CurvesEditor.kt`)
-- **Filters Tab:** Instant selection of the 6 optical glass filters.
-- **Curves Tab:** Interactive cubic spline curve editor with draggable control points (Black, Shadows, Mid-tones, Highlights, White) plus Contrast and Gamma sliders.
-- **Texture Tab:** Continuous sliders for Film Grain and Optical Vignette.
-- **Recipes Tab (Film Recipes):**
-  - Built-in classic monochrome film stock emulations.
-  - Create, save, rename, and delete custom user recipes.
-  - Persisted permanently across sessions in `SharedPreferences`.
+- **4 Quick Tabs (`Curves`, `Exposure`, `Levels`, `Film`):**
+  - **Curves:** Smooth relative-drag cubic spline curve editor (with live coordinate readout, presets, and Shadows/Contrast quick sliders).
+  - **Exposure:** Auto EV (`±2.0 EV`) or Manual Shutter Speed + ISO controls.
+  - **Levels:** Input Black Point, Input White Point, Mid-tones (Gamma), and Global Contrast sliders (double-tap any row to reset).
+  - **Film:** Instant selection of the 6 optical B&W glass filters, built-in and custom Film Recipes (persisted in `SharedPreferences`), Film Grain, and Optical Vignette sliders.
+- **Transparent Live-Preview Mode:** While dragging curve points or any adjustment slider, the drawer and bottom dock automatically fade to transparent so changes can be judged directly across the full live viewfinder in real time.
 
 ---
 
 ### 6. Viewfinder Top HUD & Quick Settings Drawer (`QuickSettingsPanel.kt`)
 - **Zero-Scroll Top HUD:** Output Mode & Format badge, AF Mode (`AF-C`/`AF-S`), Assist indicator (`PEAK/Z`), active self-timer badge (`3s`/`10s`), and Quick Settings trigger with 90° rotation animation.
+- **Floating Capture Indicator:** Still capture/processing status pill floats over the preview rather than expanding the top HUD, preventing any viewfinder resize or framing shift on shutter press.
 - **Sub-HUD Row:** Collapsible Scope, clickable `ETTR` status pill with live EV trim, exposure telemetry (`Shutter · ISO · f/stop`), and `AE-L` toggle.
 - **Pull-Down Quick Settings Drawer:**
   - **Capture Mode:** `FAST`, `STREAM_4K`, `SENSOR_MAX`, `ZSL_RAW`.
@@ -282,6 +283,7 @@ To ensure strict compatibility with Android 15/16 devices utilizing 16 KB memory
 ## Permissions & Storage
 
 - `android.permission.CAMERA` — required for Camera2 preview and still/RAW capture.
+- `android.permission.VIBRATE` — tactile haptic feedback on shutter release and logarithmic zoom detents.
 - `android.permission.ACCESS_FINE_LOCATION` / `android.permission.ACCESS_COARSE_LOCATION` — optional permissions for embedding GPS coordinates into JPEG EXIF, RAW DNG metadata, and app gallery tags.
 - `android.permission.WRITE_EXTERNAL_STORAGE` (`maxSdkVersion="28"`) — legacy gallery export on Android 8–9; Android 10+ (API 29+) writes directly via `MediaStore` (`Pictures/MonoLensPro`) with scoped storage.
 - `<queries>` entry for `com.niksoftware.snapseed` — enables intent-based external editing through `androidx.core.content.FileProvider` (`${applicationId}.fileprovider`).

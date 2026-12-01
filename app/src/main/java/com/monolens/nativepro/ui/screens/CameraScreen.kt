@@ -95,11 +95,12 @@ import com.monolens.nativepro.ui.theme.MonoZinc900
 import com.monolens.nativepro.viewmodel.MonoCameraViewModel
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CameraScreen(
     vm: MonoCameraViewModel,
@@ -107,56 +108,30 @@ fun CameraScreen(
     onRequestLocationPermission: () -> Unit
 ) {
     val hasPerm by vm.hasCameraPermission.collectAsState()
-    val lang by vm.lang.collectAsState()
     val strings by vm.strings.collectAsState()
-    val photos by vm.photos.collectAsState()
-    val lenses by vm.lenses.collectAsState()
-    val activeLens by vm.activeLens.collectAsState()
-    val zoom by vm.zoom.collectAsState()
+
+    if (!hasPerm) {
+        CameraPermissionGate(strings = strings, onRequestPermission = onRequestPermission)
+        return
+    }
+
+    val lang by vm.lang.collectAsState()
     val captureMode by vm.captureMode.collectAsState()
     val captureDng by vm.captureDng.collectAsState()
     val focusMode by vm.focusMode.collectAsState()
-    val manualFocusDist by vm.manualFocusDist.collectAsState()
-    val focusReticle by vm.focusReticle.collectAsState()
-    val exposureMode by vm.exposureMode.collectAsState()
-    val manualExposureNs by vm.manualExposureNs.collectAsState()
-    val manualIso by vm.manualIso.collectAsState()
-    val ev by vm.ev.collectAsState()
-    val filterSettings by vm.filterSettings.collectAsState()
-    val customRecipes by vm.customRecipes.collectAsState()
+    val aspectRatio by vm.aspectRatio.collectAsState()
+    val gridMode by vm.gridMode.collectAsState()
     val levelMode by vm.levelMode.collectAsState()
     val levelThickness by vm.levelThickness.collectAsState()
-    val scopeMode by vm.scopeMode.collectAsState()
-    val ettrEnabled by vm.ettrEnabled.collectAsState()
-    val ettrTrimEv by vm.ettrTrimEv.collectAsState()
-    val rawClippedRatio by vm.rawClippedRatio.collectAsState()
-    val mfsrScale by vm.mfsrScale.collectAsState()
-    val mfsrEngineLabel by vm.mfsrEngineLabel.collectAsState()
-    val zslAutoProcess by vm.zslAutoProcess.collectAsState()
-    val gpsEnabled by vm.gpsEnabled.collectAsState()
-    val hasLocationPermission by vm.hasLocationPermission.collectAsState()
-    val aspectRatio by vm.aspectRatio.collectAsState()
-    val autoExportEnabled by vm.autoExportEnabled.collectAsState()
-    val liveExposure by vm.liveExposure.collectAsState()
-    val aeLocked by vm.aeLocked.collectAsState()
-    val levelOrientation by vm.levelOrientation.collectAsState()
-    val gridMode by vm.gridMode.collectAsState()
-    val peakingEnabled by vm.peakingEnabled.collectAsState()
-    val peakingColor by vm.peakingColor.collectAsState()
-    val peakingIntensity by vm.peakingIntensity.collectAsState()
-    val peakingSensitivity by vm.peakingSensitivity.collectAsState()
-    val zebrasEnabled by vm.zebrasEnabled.collectAsState()
-    val timerSeconds by vm.timerSeconds.collectAsState()
-    val countdown by vm.countdownRemaining.collectAsState()
+    val activeLens by vm.activeLens.collectAsState()
     val activeTab by vm.activeTab.collectAsState()
-    val isCapturing by vm.isCapturing.collectAsState()
-    val freezeBitmap by vm.freezeBitmap.collectAsState()
-    val toastMessage by vm.toastMessage.collectAsState()
-    val histogramBins by vm.histogramBins.collectAsState()
-    val waveform by vm.waveform.collectAsState()
+    val timerSeconds by vm.timerSeconds.collectAsState()
+
+    val deviceRotationDeg by remember(vm) {
+        vm.levelOrientation.map { it.deviceRotationDeg }.distinctUntilChanged()
+    }.collectAsState(initial = vm.levelOrientation.value.deviceRotationDeg)
 
     var showQuickSettings by remember { mutableStateOf(false) }
-    var histogramCompact by remember { mutableStateOf(false) }
     var showCaptureModeSheet by remember { mutableStateOf(false) }
     var showPeakingPopover by remember { mutableStateOf(false) }
     var showManualFocusSlider by remember { mutableStateOf(false) }
@@ -187,9 +162,8 @@ fun CameraScreen(
         mode = aspectRatio,
         isLandscape = isLandscape
     )
-    val latestFrame by rememberUpdatedState(aspectFrame)
     val uiRot by animateFloatAsState(
-        targetValue = when (levelOrientation.deviceRotationDeg) {
+        targetValue = when (deviceRotationDeg) {
             90 -> 90f
             180 -> 180f
             270 -> -90f
@@ -198,167 +172,188 @@ fun CameraScreen(
         label = "cameraUiRotation"
     )
 
-    if (!hasPerm) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .padding(28.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(strings.cameraPermissionTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Text(strings.cameraPermissionDesc, color = Color.LightGray, fontSize = 13.sp, textAlign = TextAlign.Center)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MonoYellow)
-                        .clickable { onRequestPermission() }
-                        .padding(horizontal = 24.dp, vertical = 12.dp)
-                ) {
-                    Text(strings.grantPermission, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        return
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // 1. Live GPU Viewfinder + Gestures
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .onSizeChanged {
-                    viewfinderSize = it
-                    vm.updateViewfinderSize(it.width, it.height)
-                }
-                .pointerInput(activeLens) {
-                    detectTransformGestures { _, _, zoomChange, _ ->
-                        if (abs(zoomChange - 1f) > 0.004f) {
-                            vm.setZoom(vm.zoom.value * zoomChange)
-                        }
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { offset ->
-                            val f = latestFrame
-                            if (f.width > 0 && f.height > 0) {
-                                val nx = ((offset.x - f.left) / f.width.toFloat()).coerceIn(0.02f, 0.98f)
-                                val ny = ((offset.y - f.top) / f.height.toFloat()).coerceIn(0.02f, 0.98f)
-                                vm.onTapToFocus(nx, ny)
-                            }
-                        },
-                        onLongPress = { offset ->
-                            val f = latestFrame
-                            if (f.width > 0 && f.height > 0) {
-                                val nx = ((offset.x - f.left) / f.width.toFloat()).coerceIn(0.02f, 0.98f)
-                                val ny = ((offset.y - f.top) / f.height.toFloat()).coerceIn(0.02f, 0.98f)
-                                vm.onLongPressLockAeAf(nx, ny)
-                            }
-                        }
-                    )
-                }
+        CameraViewfinderLayer(
+            vm = vm,
+            activeLens = activeLens,
+            aspectRatio = aspectRatio,
+            aspectFrame = aspectFrame,
+            gridMode = gridMode,
+            focusMode = focusMode,
+            levelMode = levelMode,
+            levelThickness = levelThickness,
+            topHudHeightPx = topHudHeightPx,
+            bottomDockHeightPx = bottomDockHeightPx,
+            trackLabel = strings.trackLabel,
+            onViewfinderSizeChanged = { size ->
+                viewfinderSize = size
+                vm.updateViewfinderSize(size.width, size.height)
+            }
+        )
+
+        CameraTopHudSection(
+            vm = vm,
+            strings = strings,
+            captureMode = captureMode,
+            captureDng = captureDng,
+            focusMode = focusMode,
+            timerSeconds = timerSeconds,
+            showQuickSettings = showQuickSettings,
+            onToggleQuickSettings = { showQuickSettings = !showQuickSettings },
+            onSetQuickSettingsOpen = { showQuickSettings = it },
+            onOpenCaptureMode = {
+                showQuickSettings = false
+                showCaptureModeSheet = true
+            },
+            onOpenPeaking = {
+                showQuickSettings = false
+                showPeakingPopover = true
+            },
+            onTopHudMeasured = { h ->
+                topHudHeightPx = h
+                vm.updateFramingInsets(topHudHeightPx, bottomDockHeightPx)
+            },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        CameraStatusOverlays(
+            vm = vm,
+            strings = strings,
+            captureMode = captureMode,
+            aspectFrameTop = aspectFrame.top,
+            topHudHeightPx = topHudHeightPx,
+            uiRot = uiRot
+        )
+
+        CameraBottomDockSection(
+            vm = vm,
+            lang = lang,
+            strings = strings,
+            activeTab = activeTab,
+            activeLens = activeLens,
+            showManualFocusSlider = showManualFocusSlider,
+            onToggleManualFocusSlider = { showManualFocusSlider = !showManualFocusSlider },
+            uiRot = uiRot,
+            onBottomDockMeasured = { h ->
+                bottomDockHeightPx = h
+                vm.updateFramingInsets(topHudHeightPx, bottomDockHeightPx)
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+
+        CameraModalsLayer(
+            vm = vm,
+            strings = strings,
+            captureMode = captureMode,
+            captureDng = captureDng,
+            aspectRatio = aspectRatio,
+            timerSeconds = timerSeconds,
+            gridMode = gridMode,
+            levelMode = levelMode,
+            levelThickness = levelThickness,
+            showQuickSettings = showQuickSettings,
+            showCaptureModeSheet = showCaptureModeSheet,
+            showPeakingPopover = showPeakingPopover,
+            onDismissQuickSettings = { showQuickSettings = false },
+            onDismissCaptureMode = { showCaptureModeSheet = false },
+            onDismissPeaking = { showPeakingPopover = false },
+            onRequestLocationPermission = onRequestLocationPermission
+        )
+    }
+}
+
+@Composable
+private fun CameraPermissionGate(
+    strings: com.monolens.nativepro.i18n.AppStrings,
+    onRequestPermission: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .padding(28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
-            val lifecycleOwner = LocalLifecycleOwner.current
-
-            DisposableEffect(lifecycleOwner, glViewRef) {
-                val observer = LifecycleEventObserver { _, event ->
-                    when (event) {
-                        Lifecycle.Event.ON_RESUME -> glViewRef?.onResume()
-                        Lifecycle.Event.ON_PAUSE -> glViewRef?.onPause()
-                        else -> Unit
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose {
-                    lifecycleOwner.lifecycle.removeObserver(observer)
-                }
-            }
-
-            DisposableEffect(Unit) {
-                onDispose {
-                    glViewRef?.onPause()
-                    vm.onGlViewDetached()
-                }
-            }
-
-            AndroidView(
-                factory = { ctx ->
-                    GLSurfaceView(ctx).apply {
-                        setEGLContextClientVersion(3)
-                        setRenderer(vm.getRenderer())
-                        renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-                        vm.requestGlRenderCallback = { requestRender() }
-                        glViewRef = this
-                        onResume()
-                    }
-                },
-                update = { view ->
-                    if (vm.requestGlRenderCallback == null) {
-                        vm.requestGlRenderCallback = { view.requestRender() }
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-
-            // Active Aspect Ratio Frame Overlay (aligned 1:1 with MonoGlRenderer viewport)
-            val frameWidthDp = with(density) { aspectFrame.width.toDp() }
-            val frameHeightDp = with(density) { aspectFrame.height.toDp() }
+            Text(strings.cameraPermissionTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(strings.cameraPermissionDesc, color = Color.LightGray, fontSize = 13.sp, textAlign = TextAlign.Center)
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(aspectFrame.left, aspectFrame.top) }
-                    .width(frameWidthDp)
-                    .height(frameHeightDp)
-                    .then(
-                        if (aspectRatio != AspectRatioMode.RATIO_4_3) {
-                            Modifier.border(0.75.dp, Color.White.copy(alpha = 0.24f))
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MonoYellow)
+                    .clickable { onRequestPermission() }
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
             ) {
-                // Synchronous freeze-frame during high-res still capture (zero white flash)
-                freezeBitmap?.let { bmp ->
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                FramingGridOverlay(mode = gridMode)
-
-                FocusReticleOverlay(
-                    reticle = focusReticle,
-                    focusMode = focusMode,
-                    trackLabel = strings.trackLabel
-                )
-            }
-
-            if (levelMode != LevelMode.OFF) {
-                HorizontalLevelView(
-                    levelMode = levelMode,
-                    orientation = levelOrientation,
-                    levelThickness = levelThickness,
-                    frameRect = aspectFrame,
-                    bottomInsetPx = bottomDockHeightPx,
-                    topInsetPx = topHudHeightPx
-                )
+                Text(strings.grantPermission, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
+    }
+}
 
-        // 2. Top HUD Bar + Collapsible Histogram & Live Exposure Telemetry Row
-        Column(
+@Composable
+private fun CameraViewfinderLayer(
+    vm: MonoCameraViewModel,
+    activeLens: com.monolens.nativepro.model.LensOption?,
+    aspectRatio: AspectRatioMode,
+    aspectFrame: com.monolens.nativepro.model.AspectFrameRect,
+    gridMode: com.monolens.nativepro.model.GridMode,
+    focusMode: com.monolens.nativepro.model.FocusMode,
+    levelMode: LevelMode,
+    levelThickness: com.monolens.nativepro.model.LevelThickness,
+    topHudHeightPx: Int,
+    bottomDockHeightPx: Int,
+    trackLabel: String,
+    onViewfinderSizeChanged: (IntSize) -> Unit
+) {
+    val freezeBitmap by vm.freezeBitmap.collectAsState()
+    val focusReticle by vm.focusReticle.collectAsState()
+    val latestFrame by rememberUpdatedState(aspectFrame)
+    val density = LocalDensity.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { onViewfinderSizeChanged(it) }
+            .pointerInput(activeLens) {
+                detectTransformGestures { _, _, zoomChange, _ ->
+                    if (abs(zoomChange - 1f) > 0.004f) {
+                        vm.setZoom(vm.zoom.value * zoomChange)
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { offset ->
+                        val f = latestFrame
+                        if (f.width > 0 && f.height > 0) {
+                            val nx = ((offset.x - f.left) / f.width.toFloat()).coerceIn(0.02f, 0.98f)
+                            val ny = ((offset.y - f.top) / f.height.toFloat()).coerceIn(0.02f, 0.98f)
+                            vm.onTapToFocus(nx, ny)
+                        }
+                    },
+                    onLongPress = { offset ->
+                        val f = latestFrame
+                        if (f.width > 0 && f.height > 0) {
+                            val nx = ((offset.x - f.left) / f.width.toFloat()).coerceIn(0.02f, 0.98f)
+                            val ny = ((offset.y - f.top) / f.height.toFloat()).coerceIn(0.02f, 0.98f)
+                            vm.onLongPressLockAeAf(nx, ny)
+                        }
+                    }
+                )
+            }
+    ) {
+        CameraGlSurfaceHost(vm = vm)
+
+        val frameWidthDp = with(density) { aspectFrame.width.toDp() }
+        val frameHeightDp = with(density) { aspectFrame.height.toDp() }
+        Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -463,137 +458,201 @@ fun CameraScreen(
                             }
                         }
                     } else {
-                        Box(modifier = Modifier.size(1.dp))
+                        Modifier
                     }
+                )
+        ) {
+            freezeBitmap?.let { bmp ->
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            FramingGridOverlay(mode = gridMode)
+            FocusReticleOverlay(
+                reticle = focusReticle,
+                focusMode = focusMode,
+                trackLabel = trackLabel
+            )
+        }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        if (exposureMode == ExposureMode.AUTO) {
-                            val clippingWarn = rawClippedRatio > 0.008f
-                            val ettrText = if (ettrEnabled && abs(ettrTrimEv) >= 0.15f) {
-                                String.format(Locale.US, "%s %+.1f", strings.ettrShort, ettrTrimEv)
-                            } else {
-                                strings.ettrShort
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(
-                                        if (ettrEnabled) MonoEmerald.copy(alpha = 0.22f)
-                                        else Color.Black.copy(alpha = 0.46f)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        when {
-                                            clippingWarn -> MonoRed.copy(alpha = 0.85f)
-                                            ettrEnabled -> MonoEmerald.copy(alpha = 0.78f)
-                                            else -> Color.White.copy(alpha = 0.12f)
-                                        },
-                                        RoundedCornerShape(7.dp)
-                                    )
-                                    .clickable { vm.toggleEttr() }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                if (clippingWarn) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(MonoRed)
-                                    )
-                                }
-                                Text(
-                                    text = ettrText,
-                                    color = if (ettrEnabled) MonoEmerald else Color.White.copy(alpha = 0.65f),
-                                    fontSize = 8.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
+        if (levelMode != LevelMode.OFF) {
+            CameraLevelOverlay(
+                vm = vm,
+                levelMode = levelMode,
+                levelThickness = levelThickness,
+                aspectFrame = aspectFrame,
+                bottomDockHeightPx = bottomDockHeightPx,
+                topHudHeightPx = topHudHeightPx
+            )
+        }
+    }
+}
 
-                        if (hasLiveTelemetry) {
-                            val shutterTxt = formatLiveShutter(liveExposure.exposureNs)
-                            val isoTxt = if (liveExposure.iso > 0) "ISO ${liveExposure.iso}" else "ISO --"
-                            val fTxt = if (liveExposure.aperture > 0f) {
-                                String.format(Locale.US, " · f/%.1f", liveExposure.aperture)
-                            } else {
-                                ""
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black.copy(alpha = 0.50f))
-                                    .border(
-                                        1.dp,
-                                        if (aeLocked) MonoYellow.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f),
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .then(
-                                        if (exposureMode == ExposureMode.AUTO) {
-                                            Modifier.clickable { vm.toggleAeLock() }
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .padding(horizontal = 7.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    text = "$shutterTxt · $isoTxt$fTxt",
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    fontSize = 9.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1
-                                )
-                                if (exposureMode == ExposureMode.AUTO) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(
-                                                if (aeLocked) MonoYellow
-                                                else Color.White.copy(alpha = 0.10f)
-                                            )
-                                            .padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        if (aeLocked) {
-                                            Icon(
-                                                imageVector = Icons.Default.Lock,
-                                                contentDescription = strings.aeLockLabel,
-                                                tint = Color.Black,
-                                                modifier = Modifier.size(9.dp)
-                                            )
-                                        }
-                                        Text(
-                                            text = strings.aeLockLabel,
-                                            color = if (aeLocked) Color.Black else Color.White.copy(alpha = 0.72f),
-                                            fontSize = 8.5.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = "M",
-                                        color = MonoYellow,
-                                        fontSize = 9.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+@Composable
+private fun CameraGlSurfaceHost(vm: MonoCameraViewModel) {
+    var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, glViewRef) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> glViewRef?.onResume()
+                Lifecycle.Event.ON_PAUSE -> glViewRef?.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            glViewRef?.onPause()
+            vm.onGlViewDetached()
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            GLSurfaceView(ctx).apply {
+                setEGLContextClientVersion(3)
+                setRenderer(vm.getRenderer())
+                renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                vm.requestGlRenderCallback = { requestRender() }
+                glViewRef = this
+                onResume()
+            }
+        },
+        update = { view ->
+            if (vm.requestGlRenderCallback == null) {
+                vm.requestGlRenderCallback = { view.requestRender() }
+            }
+        },
+        modifier = Modifier.fillMaxSize()
+    )
+}
+
+@Composable
+private fun CameraLevelOverlay(
+    vm: MonoCameraViewModel,
+    levelMode: LevelMode,
+    levelThickness: com.monolens.nativepro.model.LevelThickness,
+    aspectFrame: com.monolens.nativepro.model.AspectFrameRect,
+    bottomDockHeightPx: Int,
+    topHudHeightPx: Int
+) {
+    val levelOrientation by vm.levelOrientation.collectAsState()
+    HorizontalLevelView(
+        levelMode = levelMode,
+        orientation = levelOrientation,
+        levelThickness = levelThickness,
+        frameRect = aspectFrame,
+        bottomInsetPx = bottomDockHeightPx,
+        topInsetPx = topHudHeightPx
+    )
+}
+
+@Composable
+private fun CameraTopHudSection(
+    vm: MonoCameraViewModel,
+    strings: com.monolens.nativepro.i18n.AppStrings,
+    captureMode: CaptureMode,
+    captureDng: Boolean,
+    focusMode: com.monolens.nativepro.model.FocusMode,
+    timerSeconds: Int,
+    showQuickSettings: Boolean,
+    onToggleQuickSettings: () -> Unit,
+    onSetQuickSettingsOpen: (Boolean) -> Unit,
+    onOpenCaptureMode: () -> Unit,
+    onOpenPeaking: () -> Unit,
+    onTopHudMeasured: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val peakingEnabled by vm.peakingEnabled.collectAsState()
+    val peakingColor by vm.peakingColor.collectAsState()
+    val zebrasEnabled by vm.zebrasEnabled.collectAsState()
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { onTopHudMeasured(it.height) }
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)))
+            .statusBarsPadding()
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        TopHudBar(
+            captureMode = captureMode,
+            captureDng = captureDng,
+            focusMode = focusMode,
+            peakingEnabled = peakingEnabled,
+            peakingColor = peakingColor,
+            zebrasEnabled = zebrasEnabled,
+            timerSeconds = timerSeconds,
+            quickSettingsOpen = showQuickSettings,
+            strings = strings,
+            onOpenCaptureMode = onOpenCaptureMode,
+            onToggleFocusMode = { vm.toggleFocusMode() },
+            onOpenPeaking = onOpenPeaking,
+            onCycleTimer = { vm.cycleTimer() },
+            onToggleQuickSettings = onToggleQuickSettings,
+            onSetQuickSettingsOpen = onSetQuickSettingsOpen
+        )
+
+        CameraTelemetryRow(vm = vm, strings = strings)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CameraTelemetryRow(
+    vm: MonoCameraViewModel,
+    strings: com.monolens.nativepro.i18n.AppStrings
+) {
+    val scopeMode by vm.scopeMode.collectAsState()
+    val liveExposure by vm.liveExposure.collectAsState()
+    val exposureMode by vm.exposureMode.collectAsState()
+    val ettrEnabled by vm.ettrEnabled.collectAsState()
+    val ettrTrimEv by vm.ettrTrimEv.collectAsState()
+    val rawClippedRatio by vm.rawClippedRatio.collectAsState()
+    val aeLocked by vm.aeLocked.collectAsState()
+    var histogramCompact by remember { mutableStateOf(false) }
+
+    val hasLiveTelemetry = liveExposure.iso > 0 || liveExposure.exposureNs > 0L
+    if (scopeMode == ScopeMode.OFF && !hasLiveTelemetry) return
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (scopeMode != ScopeMode.OFF) {
+            CameraScopeBox(
+                vm = vm,
+                scopeMode = scopeMode,
+                histogramCompact = histogramCompact,
+                strings = strings,
+                onToggleCompact = { histogramCompact = !histogramCompact }
+            )
+        } else {
+            Box(modifier = Modifier.size(1.dp))
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (exposureMode == ExposureMode.AUTO) {
+                EttrBadgePill(
+                    ettrEnabled = ettrEnabled,
+                    ettrTrimEv = ettrTrimEv,
+                    clippingWarn = rawClippedRatio > 0.008f,
+                    ettrShort = strings.ettrShort,
+                    onClick = { vm.toggleEttr() }
+                )
             }
         }
 
@@ -622,7 +681,6 @@ fun CameraScreen(
             }
         }
 
-        // Countdown Overlay
         if (countdown != null) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -648,10 +706,99 @@ fun CameraScreen(
             }
         }
 
-        // 3. Bottom Camera Dock
+        toastMessage?.let { msg ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer { rotationZ = uiRot }
+                    .clip(RoundedCornerShape(50))
+                    .background(MonoZinc900.copy(alpha = 0.94f))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(msg, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraBottomDockSection(
+    vm: MonoCameraViewModel,
+    lang: com.monolens.nativepro.i18n.AppLang,
+    strings: com.monolens.nativepro.i18n.AppStrings,
+    activeTab: ControlTab?,
+    activeLens: com.monolens.nativepro.model.LensOption?,
+    showManualFocusSlider: Boolean,
+    onToggleManualFocusSlider: () -> Unit,
+    uiRot: Float,
+    onBottomDockMeasured: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val filterSettings by vm.filterSettings.collectAsState()
+    val exposureMode by vm.exposureMode.collectAsState()
+    val manualExposureNs by vm.manualExposureNs.collectAsState()
+    val manualIso by vm.manualIso.collectAsState()
+    val ev by vm.ev.collectAsState()
+    val customRecipes by vm.customRecipes.collectAsState()
+    val manualFocusDist by vm.manualFocusDist.collectAsState()
+    val lenses by vm.lenses.collectAsState()
+    val zoom by vm.zoom.collectAsState()
+
+    var isAdjustingEffect by remember { mutableStateOf(false) }
+    val effectiveAdjusting = isAdjustingEffect && activeTab != null
+    val dockBgAlpha by animateFloatAsState(
+        targetValue = if (effectiveAdjusting) 0f else 0.94f,
+        animationSpec = tween(90),
+        label = "dockBgAlpha"
+    )
+    val dockChromeAlpha by animateFloatAsState(
+        targetValue = if (effectiveAdjusting) 0.10f else 1f,
+        animationSpec = tween(90),
+        label = "dockChromeAlpha"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { onBottomDockMeasured(it.height) }
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = dockBgAlpha))))
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        activeTab?.let { tab ->
+            val histogramBins by vm.histogramBins.collectAsState()
+            ControlsDrawer(
+                activeTab = tab,
+                filterSettings = filterSettings,
+                histogramBins = histogramBins,
+                exposureMode = exposureMode,
+                manualExposureNs = manualExposureNs,
+                manualIso = manualIso,
+                ev = ev,
+                activeLens = activeLens,
+                customRecipes = customRecipes,
+                lang = lang,
+                strings = strings,
+                onChangeFilterSettings = { vm.updateFilterSettings(it) },
+                onResetFilters = { vm.resetFilterSettings() },
+                onChangeExposureMode = { vm.setExposureMode(it) },
+                onChangeManualExposure = { ns, iso -> vm.setManualShutterAndIso(ns, iso) },
+                onChangeEv = { vm.setEv(it) },
+                onApplyRecipe = { vm.applyRecipe(it) },
+                onSaveCustomRecipe = { vm.saveCustomRecipe(it) },
+                onDeleteCustomRecipe = { vm.deleteCustomRecipe(it) },
+                onAdjustingChange = { isAdjustingEffect = it },
+                onClose = {
+                    isAdjustingEffect = false
+                    vm.closeDrawer()
+                }
+            )
+        }
+
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .onSizeChanged {
                     bottomDockHeightPx = it.height
@@ -742,38 +889,11 @@ fun CameraScreen(
                 )
             }
 
-            // 4 Control Tabs Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val tabs = listOf(
-                    ControlTab.CURVES to strings.tabCurves,
-                    ControlTab.EXPOSURE to strings.tabExposure,
-                    ControlTab.LEVELS to strings.tabLevels,
-                    ControlTab.FILM to strings.tabFilm
-                )
-                tabs.forEach { (tab, label) ->
-                    val active = activeTab == tab
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) Color.White else MonoZinc900.copy(alpha = 0.85f))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
-                            .clickable { vm.toggleTab(tab) }
-                            .padding(vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (active) Color.Black else Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
+            ControlTabsRow(
+                activeTab = activeTab,
+                strings = strings,
+                onSelectTab = { vm.toggleTab(it) }
+            )
 
             // Shutter Row (Gallery | Shutter | Front/Back + MF)
             Row(
@@ -905,86 +1025,319 @@ fun CameraScreen(
             }
             }
         }
+    }
+}
 
-        // Toast overlay
-        if (toastMessage != null) {
+@Composable
+private fun ManualFocusSliderRow(
+    maxDist: Float,
+    manualFocusDist: Float?,
+    autoFocusLabel: String,
+    onReset: () -> Unit,
+    onChange: (Float) -> Unit
+) {
+    val curDist = manualFocusDist ?: 0f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MonoZinc900.copy(alpha = 0.85f))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = if (manualFocusDist == null) autoFocusLabel else String.format(Locale.US, "%.1f D", curDist),
+            color = if (manualFocusDist == null) Color.LightGray else MonoYellow,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.clickable(onClick = onReset)
+        )
+        Slider(
+            value = curDist.coerceIn(0f, maxDist),
+            onValueChange = onChange,
+            valueRange = 0f..maxDist,
+            colors = SliderDefaults.colors(thumbColor = MonoYellow, activeTrackColor = MonoYellow, inactiveTrackColor = MonoZinc800),
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun ControlTabsRow(
+    activeTab: ControlTab?,
+    strings: com.monolens.nativepro.i18n.AppStrings,
+    onSelectTab: (ControlTab) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val tabs = listOf(
+            ControlTab.CURVES to strings.tabCurves,
+            ControlTab.EXPOSURE to strings.tabExposure,
+            ControlTab.LEVELS to strings.tabLevels,
+            ControlTab.FILM to strings.tabFilm
+        )
+        tabs.forEach { (tab, label) ->
+            val active = activeTab == tab
             Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .graphicsLayer { rotationZ = uiRot }
-                    .clip(RoundedCornerShape(50))
-                    .background(MonoZinc900.copy(alpha = 0.94f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (active) Color.White else MonoZinc900.copy(alpha = 0.85f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                    .clickable { onSelectTab(tab) }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(toastMessage!!, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    text = label,
+                    color = if (active) Color.Black else Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraShutterRow(
+    vm: MonoCameraViewModel,
+    strings: com.monolens.nativepro.i18n.AppStrings,
+    lenses: List<com.monolens.nativepro.model.LensOption>,
+    activeLens: com.monolens.nativepro.model.LensOption?,
+    showManualFocusSlider: Boolean,
+    manualFocusDist: Float?,
+    uiRot: Float,
+    onToggleManualFocusSlider: () -> Unit
+) {
+    val photos by vm.photos.collectAsState()
+    val isCapturing by vm.isCapturing.collectAsState()
+    val countdown by vm.countdownRemaining.collectAsState()
+
+    val pendingQueueCount = photos.count {
+        it.burstStatus == BurstStatus.PENDING || it.burstStatus == BurstStatus.PROCESSING
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(54.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MonoZinc900)
+                    .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                    .clickable { vm.openGallery() },
+                contentAlignment = Alignment.Center
+            ) {
+                val latest = photos.firstOrNull()
+                if (latest != null) {
+                    AsyncImage(
+                        model = File(latest.thumbnailPath),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { rotationZ = uiRot }
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.PhotoLibrary,
+                        contentDescription = null,
+                        tint = Color.LightGray,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer { rotationZ = uiRot }
+                    )
+                }
+            }
+            if (pendingQueueCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 4.dp, y = (-4).dp)
+                        .clip(CircleShape)
+                        .background(MonoYellow)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$pendingQueueCount",
+                        color = Color.Black,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
             }
         }
 
-        QuickSettingsPanel(
-            visible = showQuickSettings,
-            captureMode = captureMode,
-            captureDng = captureDng,
-            aspectRatio = aspectRatio,
-            timerSeconds = timerSeconds,
-            gridMode = gridMode,
-            levelMode = levelMode,
-            levelThickness = levelThickness,
-            scopeMode = scopeMode,
-            ettrEnabled = ettrEnabled,
-            mfsrScale = mfsrScale,
-            mfsrEngineLabel = mfsrEngineLabel,
-            zslAutoProcess = zslAutoProcess,
-            gpsActive = gpsEnabled && hasLocationPermission,
-            autoExportEnabled = autoExportEnabled,
-            strings = strings,
-            onSelectCaptureMode = { vm.setCaptureMode(it) },
-            onSetCaptureDng = { vm.setCaptureDng(it) },
-            onSelectAspectRatio = { vm.setAspectRatio(it) },
-            onSelectTimer = { vm.setTimerSeconds(it) },
-            onSelectGrid = { vm.setGridMode(it) },
-            onSelectLevel = { vm.setLevelMode(it) },
-            onSelectLevelThickness = { vm.setLevelThickness(it) },
-            onSelectScopeMode = { vm.setScopeMode(it) },
-            onToggleEttr = { vm.toggleEttr() },
-            onSelectMfsrScale = { vm.setMfsrScale(it) },
-            onToggleZslAutoProcess = { vm.toggleZslAutoProcess() },
-            onToggleGps = { vm.toggleGps(onRequestLocationPermission) },
-            onToggleAutoExport = { vm.toggleAutoExport() },
-            onToggleLang = { vm.toggleLang() },
-            onDismiss = { showQuickSettings = false }
+        Box(
+            modifier = Modifier
+                .size(74.dp)
+                .clip(CircleShape)
+                .border(3.5.dp, Color.White, CircleShape)
+                .padding(6.dp)
+                .clip(CircleShape)
+                .background(if (countdown != null) MonoYellow else Color.White)
+                .clickable(enabled = !isCapturing) { vm.onShutterPressed() }
         )
 
-        if (showCaptureModeSheet) {
-            CaptureModeSheet(
-                currentMode = captureMode,
-                captureDng = captureDng,
-                mfsrScale = mfsrScale,
-                mfsrEngineLabel = mfsrEngineLabel,
-                strings = strings,
-                onSelect = { vm.setCaptureMode(it) },
-                onSelectMfsrScale = { vm.setMfsrScale(it) },
-                onToggleDng = { vm.toggleCaptureDng() },
-                onDismiss = { showCaptureModeSheet = false }
-            )
-        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(if (showManualFocusSlider || manualFocusDist != null) MonoYellow else MonoZinc900)
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .clickable(onClick = onToggleManualFocusSlider),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.CenterFocusStrong,
+                    contentDescription = strings.manualFocus,
+                    tint = if (showManualFocusSlider || manualFocusDist != null) Color.Black else Color.White,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = uiRot }
+                )
+            }
 
-        if (showPeakingPopover) {
-            PeakingPopover(
-                peakingEnabled = peakingEnabled,
-                peakingColor = peakingColor,
-                peakingSensitivity = peakingSensitivity,
-                peakingIntensity = peakingIntensity,
-                zebrasEnabled = zebrasEnabled,
-                strings = strings,
-                onTogglePeaking = { vm.setPeakingEnabled(it) },
-                onSelectColor = { vm.setPeakingColor(it) },
-                onChangeSensitivity = { vm.setPeakingSensitivity(it) },
-                onChangeIntensity = { vm.setPeakingIntensity(it) },
-                onToggleZebras = { vm.setZebrasEnabled(it) },
-                onDismiss = { showPeakingPopover = false }
-            )
+            val canSwitch = lenses.size > 1
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MonoZinc900)
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .clickable(enabled = canSwitch) {
+                        val cur = activeLens ?: return@clickable
+                        val target = if (cur.isFront) {
+                            lenses.firstOrNull { !it.isFront }
+                        } else {
+                            lenses.firstOrNull { it.isFront } ?: lenses.firstOrNull { it.cameraId != cur.cameraId }
+                        }
+                        if (target != null) vm.selectLens(target)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Cameraswitch,
+                    contentDescription = null,
+                    tint = if (canSwitch) Color.White else Color.Gray,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = uiRot }
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun CameraModalsLayer(
+    vm: MonoCameraViewModel,
+    strings: com.monolens.nativepro.i18n.AppStrings,
+    captureMode: CaptureMode,
+    captureDng: Boolean,
+    aspectRatio: AspectRatioMode,
+    timerSeconds: Int,
+    gridMode: com.monolens.nativepro.model.GridMode,
+    levelMode: LevelMode,
+    levelThickness: com.monolens.nativepro.model.LevelThickness,
+    showQuickSettings: Boolean,
+    showCaptureModeSheet: Boolean,
+    showPeakingPopover: Boolean,
+    onDismissQuickSettings: () -> Unit,
+    onDismissCaptureMode: () -> Unit,
+    onDismissPeaking: () -> Unit,
+    onRequestLocationPermission: () -> Unit
+) {
+    val scopeMode by vm.scopeMode.collectAsState()
+    val ettrEnabled by vm.ettrEnabled.collectAsState()
+    val mfsrScale by vm.mfsrScale.collectAsState()
+    val mfsrEngineLabel by vm.mfsrEngineLabel.collectAsState()
+    val zslAutoProcess by vm.zslAutoProcess.collectAsState()
+    val gpsEnabled by vm.gpsEnabled.collectAsState()
+    val hasLocationPermission by vm.hasLocationPermission.collectAsState()
+    val autoExportEnabled by vm.autoExportEnabled.collectAsState()
+    val peakingEnabled by vm.peakingEnabled.collectAsState()
+    val peakingColor by vm.peakingColor.collectAsState()
+    val peakingSensitivity by vm.peakingSensitivity.collectAsState()
+    val peakingIntensity by vm.peakingIntensity.collectAsState()
+    val zebrasEnabled by vm.zebrasEnabled.collectAsState()
+
+    QuickSettingsPanel(
+        visible = showQuickSettings,
+        captureMode = captureMode,
+        captureDng = captureDng,
+        aspectRatio = aspectRatio,
+        timerSeconds = timerSeconds,
+        gridMode = gridMode,
+        levelMode = levelMode,
+        levelThickness = levelThickness,
+        scopeMode = scopeMode,
+        ettrEnabled = ettrEnabled,
+        mfsrScale = mfsrScale,
+        mfsrEngineLabel = mfsrEngineLabel,
+        zslAutoProcess = zslAutoProcess,
+        gpsActive = gpsEnabled && hasLocationPermission,
+        autoExportEnabled = autoExportEnabled,
+        strings = strings,
+        onSelectCaptureMode = { vm.setCaptureMode(it) },
+        onSetCaptureDng = { vm.setCaptureDng(it) },
+        onSelectAspectRatio = { vm.setAspectRatio(it) },
+        onSelectTimer = { vm.setTimerSeconds(it) },
+        onSelectGrid = { vm.setGridMode(it) },
+        onSelectLevel = { vm.setLevelMode(it) },
+        onSelectLevelThickness = { vm.setLevelThickness(it) },
+        onSelectScopeMode = { vm.setScopeMode(it) },
+        onToggleEttr = { vm.toggleEttr() },
+        onSelectMfsrScale = { vm.setMfsrScale(it) },
+        onToggleZslAutoProcess = { vm.toggleZslAutoProcess() },
+        onToggleGps = { vm.toggleGps(onRequestLocationPermission) },
+        onToggleAutoExport = { vm.toggleAutoExport() },
+        onToggleLang = { vm.toggleLang() },
+        onDismiss = onDismissQuickSettings
+    )
+
+    if (showCaptureModeSheet) {
+        CaptureModeSheet(
+            currentMode = captureMode,
+            captureDng = captureDng,
+            mfsrScale = mfsrScale,
+            mfsrEngineLabel = mfsrEngineLabel,
+            strings = strings,
+            onSelect = { vm.setCaptureMode(it) },
+            onSelectMfsrScale = { vm.setMfsrScale(it) },
+            onToggleDng = { vm.toggleCaptureDng() },
+            onDismiss = onDismissCaptureMode
+        )
+    }
+
+    if (showPeakingPopover) {
+        PeakingPopover(
+            peakingEnabled = peakingEnabled,
+            peakingColor = peakingColor,
+            peakingSensitivity = peakingSensitivity,
+            peakingIntensity = peakingIntensity,
+            zebrasEnabled = zebrasEnabled,
+            strings = strings,
+            onTogglePeaking = { vm.setPeakingEnabled(it) },
+            onSelectColor = { vm.setPeakingColor(it) },
+            onChangeSensitivity = { vm.setPeakingSensitivity(it) },
+            onChangeIntensity = { vm.setPeakingIntensity(it) },
+            onToggleZebras = { vm.setZebrasEnabled(it) },
+            onDismiss = onDismissPeaking
+        )
     }
 }
 

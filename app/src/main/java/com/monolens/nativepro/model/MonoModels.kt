@@ -9,7 +9,8 @@ enum class BwColorFilterId(val id: String) {
     ORANGE("orange"),
     RED("red"),
     GREEN("green"),
-    BLUE("blue");
+    BLUE("blue"),
+    HOYA_R72("hoya_r72");
 
     companion object {
         fun fromId(id: String?): BwColorFilterId =

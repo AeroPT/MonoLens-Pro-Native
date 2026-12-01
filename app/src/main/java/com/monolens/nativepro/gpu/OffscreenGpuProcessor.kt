@@ -218,6 +218,7 @@ object OffscreenGpuProcessor {
 
             val identity = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
             val (wr, wg, wb) = BwFilters.getWeights(settings.colorFilter)
+            val filterMode = BwFilters.getShaderMode(settings.colorFilter)
 
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, srcTex)
@@ -229,6 +230,7 @@ object OffscreenGpuProcessor {
 
             GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(prog, "uCamMatrix"), 1, false, identity, 0)
             GLES30.glUniform3f(GLES30.glGetUniformLocation(prog, "uChannelWeights"), wr, wg, wb)
+            GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uFilterMode"), filterMode)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(prog, "uGrain"), settings.grain)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(prog, "uVignette"), settings.vignette)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(prog, "uViewAspect"), w.toFloat() / h.toFloat())

@@ -40,6 +40,7 @@ class MonoGlRenderer(
     private var uCamTexLoc = -1
     private var uLutTexLoc = -1
     private var uChannelWeightsLoc = -1
+    private var uFilterModeLoc = -1
     private var uGrainLoc = -1
     private var uVignetteLoc = -1
     private var uViewAspectLoc = -1
@@ -204,6 +205,7 @@ class MonoGlRenderer(
         uCamTexLoc = GLES30.glGetUniformLocation(programId, "uCamTex")
         uLutTexLoc = GLES30.glGetUniformLocation(programId, "uLutTex")
         uChannelWeightsLoc = GLES30.glGetUniformLocation(programId, "uChannelWeights")
+        uFilterModeLoc = GLES30.glGetUniformLocation(programId, "uFilterMode")
         uGrainLoc = GLES30.glGetUniformLocation(programId, "uGrain")
         uVignetteLoc = GLES30.glGetUniformLocation(programId, "uVignette")
         uViewAspectLoc = GLES30.glGetUniformLocation(programId, "uViewAspect")
@@ -332,9 +334,11 @@ class MonoGlRenderer(
 
         val settings = filterSettings
         val (wr, wg, wb) = BwFilters.getWeights(settings.colorFilter)
+        val filterMode = BwFilters.getShaderMode(settings.colorFilter)
 
         GLES30.glUniformMatrix4fv(uCamMatrixLoc, 1, false, camMatrix, 0)
         GLES30.glUniform3f(uChannelWeightsLoc, wr, wg, wb)
+        GLES30.glUniform1i(uFilterModeLoc, filterMode)
         GLES30.glUniform1f(uGrainLoc, settings.grain)
         GLES30.glUniform1f(uVignetteLoc, settings.vignette)
         GLES30.glUniform1f(uViewAspectLoc, targetW.toFloat() / targetH.toFloat())

@@ -26,6 +26,7 @@ void main() {
     private const val FRAGMENT_COMMON_BODY = """
 uniform sampler2D uLutTex;
 uniform vec3 uChannelWeights;
+uniform int uFilterMode;
 uniform float uGrain;
 uniform float uVignette;
 uniform float uViewAspect;
@@ -37,6 +38,27 @@ uniform float uPeakAlpha;
 uniform int uZebrasEnabled;
 uniform int uPassthrough;
 uniform vec2 uTexelStep;
+
+float computeMonoLuma(vec3 rgb) {
+    if (uFilterMode == 1) {
+        // Hoya R72 (720nm IR simulation): deep blue/cyan sky crush + chlorophyll Wood effect
+        float base = dot(rgb, vec3(0.42, 0.48, 0.10));
+        float blueExcess = max(0.0, rgb.b - max(rgb.r, rgb.g * 0.92));
+        float coolExcess = max(0.0, (rgb.b + rgb.g * 0.65) * 0.5 - rgb.r);
+        float skyMask = clamp(blueExcess * 2.25 + coolExcess * 0.85, 0.0, 0.93);
+
+        float gOverB = clamp((rgb.g - rgb.b) * 5.0, 0.0, 1.0);
+        float gOverR = clamp((rgb.g - rgb.r * 0.82) * 6.0, 0.0, 1.0);
+        float woodSignal = clamp((rgb.g - rgb.b) * 2.2 + (rgb.g - rgb.r * 0.82) * 1.4, 0.0, 1.0);
+        float woodMask = min(gOverB, gOverR) * woodSignal;
+
+        float redLift = max(0.0, rgb.r - max(rgb.g, rgb.b)) * 0.22;
+        float ir = base * (1.0 - skyMask) + redLift;
+        float woodLuma = min(1.0, base * 1.25 + 0.48);
+        return clamp(mix(ir, woodLuma, woodMask), 0.0, 1.0);
+    }
+    return clamp(dot(rgb, uChannelWeights), 0.0, 1.0);
+}
 
 float sampleLut16(float x) {
     float clamped = clamp(x, 0.0, 1.0) * 1023.0;
@@ -92,7 +114,7 @@ out vec4 fragColor;
 """ + FRAGMENT_COMMON_BODY + """
 float sampleCamLuma(vec2 uv) {
     vec3 rgb = texture(uCamTex, clamp(uv, 0.0, 1.0)).rgb;
-    return dot(rgb, uChannelWeights);
+    return computeMonoLuma(rgb);
 }
 
 void main() {
@@ -102,7 +124,7 @@ void main() {
         return;
     }
 
-    float rawLuma = dot(src, uChannelWeights);
+    float rawLuma = computeMonoLuma(src);
     float toned = sampleLut16(rawLuma);
     float finalLuma = applyVignetteAndGrain(toned, vScreenUv, gl_FragCoord.xy);
     vec3 outRgb = vec3(finalLuma);
@@ -153,7 +175,7 @@ void main() {
         fragColor = vec4(src, 1.0);
         return;
     }
-    float rawLuma = dot(src, uChannelWeights);
+    float rawLuma = computeMonoLuma(src);
     float toned = sampleLut16(rawLuma);
     float finalLuma = applyVignetteAndGrain(toned, vScreenUv, gl_FragCoord.xy);
     fragColor = vec4(vec3(finalLuma), 1.0);

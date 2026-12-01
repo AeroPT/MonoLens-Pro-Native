@@ -81,6 +81,17 @@ object BwFilters {
             descEn = "Misty atmosphere and pronounced microtexture",
             swatchColor = 0xFF60A5FAL,
             r = 0.08f, g = 0.28f, b = 0.64f
+        ),
+        ColorFilterDef(
+            id = BwColorFilterId.HOYA_R72,
+            labelPt = "Hoya R72 (IR)",
+            shortPt = "Hoya R72",
+            labelEn = "Hoya R72 (IR)",
+            shortEn = "Hoya R72",
+            descPt = "Infravermelho 720nm: folhagem branca (Wood) e céus negros",
+            descEn = "720nm Infrared look: luminous foliage (Wood effect) and jet-black skies",
+            swatchColor = 0xFF581C1CL,
+            r = 0.72f, g = 0.34f, b = -0.06f
         )
     )
 
@@ -88,6 +99,9 @@ object BwFilters {
         val f = ALL.firstOrNull { it.id == id } ?: ALL.first()
         return Triple(f.r, f.g, f.b)
     }
+
+    fun getShaderMode(id: BwColorFilterId): Int =
+        if (id == BwColorFilterId.HOYA_R72) 1 else 0
 
     fun getDef(id: BwColorFilterId): ColorFilterDef =
         ALL.firstOrNull { it.id == id } ?: ALL.first()
@@ -163,6 +177,23 @@ object BwFilters {
                     CurvePoint(0f, 0f),
                     CurvePoint(0.28f, 0.10f),
                     CurvePoint(0.72f, 0.90f),
+                    CurvePoint(1f, 1f)
+                )
+            )
+        ),
+        FilmRecipe(
+            id = "builtin-r72",
+            name = "Hoya R72 IR",
+            isBuiltIn = true,
+            settings = FilterSettings(
+                colorFilter = BwColorFilterId.HOYA_R72,
+                contrast = 1.16f,
+                grain = 0.20f,
+                vignette = 0.24f,
+                curvePoints = listOf(
+                    CurvePoint(0f, 0f),
+                    CurvePoint(0.24f, 0.14f),
+                    CurvePoint(0.76f, 0.88f),
                     CurvePoint(1f, 1f)
                 )
             )

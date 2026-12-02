@@ -28,6 +28,7 @@ data class ExifMetadata(
 
 object ExifHelper {
 
+    @Suppress("DEPRECATION")
     private val COPY_TAGS = arrayOf(
         ExifInterface.TAG_MAKE,
         ExifInterface.TAG_MODEL,

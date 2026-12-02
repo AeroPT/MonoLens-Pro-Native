@@ -1010,7 +1010,7 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        if (mode == CaptureMode.ZSL_RAW && renderer != null && _activeLens.value?.rawSupported == true) {
+        if (mode == CaptureMode.ZSL_RAW && _activeLens.value?.rawSupported == true) {
             val mfsrScaleSnap = _mfsrScale.value
             renderer.requestSnapshot(includeOriginalColor = false, highResScale = 1.0f) { previewBwBmp, _ ->
                 cameraController.grabZslRawBurst(

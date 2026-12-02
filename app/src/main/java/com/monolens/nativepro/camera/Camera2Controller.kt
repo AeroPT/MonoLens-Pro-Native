@@ -789,15 +789,15 @@ class Camera2Controller(
 
                 // Wait for AF + AE convergence before firing full-sensor still capture
                 val pSurf = previewSurface
-                val needAfConverge = lens.hasAf && manualFocusDistance == null && pSurf != null &&
+                val needAfConverge = lens.hasAf && manualFocusDistance == null &&
                     (isScanningTapAf || latestAfState != CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED)
-                val needAeConverge = !aeLocked && exposureMode == ExposureMode.AUTO && pSurf != null &&
+                val needAeConverge = !aeLocked && exposureMode == ExposureMode.AUTO &&
                     latestAeState != CaptureResult.CONTROL_AE_STATE_CONVERGED &&
                     latestAeState != CaptureResult.CONTROL_AE_STATE_LOCKED
 
                 val keepAutoAfMode = focusMode == FocusMode.SINGLE_SHOT || isScanningTapAf
 
-                if ((needAfConverge || needAeConverge) && pSurf != null) {
+                if (pSurf != null && (needAfConverge || needAeConverge)) {
                     val convergeLatch = CountDownLatch(1)
                     val converged = AtomicBoolean(false)
                     val trigFrame = AtomicLong(Long.MAX_VALUE)

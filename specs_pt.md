@@ -102,13 +102,14 @@ Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetur
 
 ## 4. Pipeline Gráfico Monocromático OpenGL ES 3.0 (`MonoShaders.kt`, `MonoGlRenderer.kt`, `OffscreenGpuProcessor.kt`)
 
-### 4.1. 6 Filtros Ópticos Clássicos de Contraste a Preto e Branco
+### 4.1. 7 Filtros Ópticos Clássicos e Infravermelho a Preto e Branco
 1. **Neutro (Neutral):** Resposta pancromática equilibrada para iluminação geral.
 2. **Amarelo (Yellow):** Escurece suavemente céus azuis, realça nuvens e tons de pele.
 3. **Laranja (Orange):** Aumenta o contraste entre céu e edifícios, atenua neblina.
 4. **Vermelho (Red):** Céus dramáticos quase negros, contraste agressivo e arquitetural.
 5. **Verde (Green):** Diferencia folhagens em paisagens e confere tons de pele naturais.
 6. **Azul (Blue):** Acentua névoa atmosférica e confere aspeto vintage ortocromático.
+7. **Hoya R72 (IR):** Simulação de infravermelhos 720nm em tempo real no shader GLSL ES que escurece céus/águas azuis e ilumina a folhagem verde (*Wood Effect*).
 
 ### 4.2. Curvas Tonais e LUT de 16 Bits (`CurveMath.kt`)
 - Tabela de Consulta (LUT) 1D com 1024 entradas em formato RGBA8 (precisão de 16 bits).
@@ -201,7 +202,7 @@ Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetur
 - **Separador Exposição:** Compensação Auto EV (`±2.0 EV`) ou controlo manual completo de Velocidade de Obturação e ISO.
 - **Separador Níveis:** Sliders para Ponto Negro, Ponto Branco, Meios-Tons (Gamma) e Contraste global (duplo toque repõe o valor).
 - **Separador Filme:**
-  - Comutação instantânea entre os 6 filtros ópticos em vidro P&B.
+  - Comutação instantânea entre os 7 filtros ópticos em vidro P&B (incluindo Hoya R72 IR).
   - Emulações de rolos preto e branco integradas de fábrica e criação/remoção de receitas personalizadas persistidas em `SharedPreferences`.
   - Ajustes deslizantes contínuos para Grão de Filme e Vinheta Óptica.
 - **Modo Transparente em Tempo Real:** Ao mover pontos das curvas ou qualquer slider de ajuste, o menu e a barra inferior tornam-se transparentes para permitir avaliar imediatamente o efeito sobre toda a pré-visualização.

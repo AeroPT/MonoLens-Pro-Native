@@ -180,23 +180,6 @@ object BwFilters {
                     CurvePoint(1f, 1f)
                 )
             )
-        ),
-        FilmRecipe(
-            id = "builtin-r72",
-            name = "Hoya R72 IR",
-            isBuiltIn = true,
-            settings = FilterSettings(
-                colorFilter = BwColorFilterId.HOYA_R72,
-                contrast = 1.16f,
-                grain = 0.20f,
-                vignette = 0.24f,
-                curvePoints = listOf(
-                    CurvePoint(0f, 0f),
-                    CurvePoint(0.24f, 0.14f),
-                    CurvePoint(0.76f, 0.88f),
-                    CurvePoint(1f, 1f)
-                )
-            )
         )
     )
 }

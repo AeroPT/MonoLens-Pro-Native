@@ -63,13 +63,14 @@ Native Android monochrome camera application **built and optimized specifically 
 ---
 
 ### 3. OpenGL ES 3.0 Monochrome Shading Engine (`MonoShaders.kt`, `MonoGlRenderer.kt`, `OffscreenGpuProcessor.kt`)
-- **6 Physical Optical B&W Glass Filters (`BwFilters.kt`):**
+- **7 Physical Optical B&W Glass Filters (`BwFilters.kt`):**
   - **Neutral:** Balanced panchromatic response for natural tonal distribution.
   - **Yellow:** Subtly darkens skies, increases cloud separation, and flatters portraits.
   - **Orange:** Increases contrast between sky and architecture, cuts through atmospheric haze.
   - **Red:** Dramatic near-black skies, high-impact architectural clarity and landscape contrast.
   - **Green:** Accentuates foliage and delivers natural, smooth portrait skin tones.
   - **Blue:** Enhances mist and atmospheric haze with a vintage orthochromatic aesthetic.
+  - **Hoya R72 (IR):** 720nm infrared look computed directly in OpenGL ES, crushing blue/cyan skies to black while illuminating chlorophyll foliage (*Wood Effect*).
 - **16-bit Precision Tone LUT (`CurveMath.kt`):**
   - Evaluates Fritsch-Carlson monotone cubic spline curves into a `1024×1` `RGBA8` 1D texture.
   - Real-time adjustment of Black Point, White Point, Mid-tones / Gamma (0.40 to 2.50), Global Contrast (0% to 200%), and Output Levels (shadow/highlight compression).
@@ -107,7 +108,7 @@ Native Android monochrome camera application **built and optimized specifically 
   - **Curves:** Smooth relative-drag cubic spline curve editor (with live coordinate readout, presets, and Shadows/Contrast quick sliders).
   - **Exposure:** Auto EV (`±2.0 EV`) or Manual Shutter Speed + ISO controls.
   - **Levels:** Input Black Point, Input White Point, Mid-tones (Gamma), and Global Contrast sliders (double-tap any row to reset).
-  - **Film:** Instant selection of the 6 optical B&W glass filters, built-in and custom Film Recipes (persisted in `SharedPreferences`), Film Grain, and Optical Vignette sliders.
+  - **Film:** Instant selection of the 7 optical B&W glass filters (including Hoya R72 IR), built-in and custom Film Recipes (persisted in `SharedPreferences`), Film Grain, and Optical Vignette sliders.
 - **Transparent Live-Preview Mode:** While dragging curve points or any adjustment slider, the drawer and bottom dock automatically fade to transparent so changes can be judged directly across the full live viewfinder in real time.
 
 ---
@@ -248,7 +249,7 @@ Native Android monochrome camera application **built and optimized specifically 
 | Java / JVM Target | `17` |
 | Native C++ / GPU Compute | `C++20` + `CMake` + `Vulkan 1.0 Compute` (`glslc` SPIR-V, 16 KB page-size aligned) |
 | Android Gradle Plugin | `9.1.1` |
-| Gradle Wrapper | `9.3.1` (`gradle-9.3.1-all.zip`) |
+| Gradle Wrapper | `9.9.3` (`gradle-9.9.3-all.zip`) |
 | Kotlin | `2.2.10` (AGP 9 built-in Kotlin + `org.jetbrains.kotlin.plugin.compose`) |
 | Jetpack Compose BOM | `2024.06.00` (`foundation` / `HorizontalPager`, `material3`, `material-icons-extended`, `ui`) |
 | AndroidX & Media | `core-ktx:1.13.1`, `lifecycle-*:2.8.2`, `activity-compose:1.9.0`, `exifinterface:1.3.7`, `coil-compose:2.6.0` |
@@ -275,7 +276,7 @@ To ensure strict compatibility with Android 15/16 devices utilizing 16 KB memory
    - **macOS / Linux:** `./gradlew assembleDebug`
 
 > **Sync & IDE Notes:**
-> - Requires **Android Studio** supporting AGP `9.1.1` / Gradle `9.3.1` and **JDK 17+** (tested with JDK 21 + NDK `28.2.13676358` / `25.1.8937393`).
+> - Requires **Android Studio** supporting AGP `9.1.1` / Gradle `9.9.3` and **JDK 17+** (tested with JDK 21 + NDK `28.2.13676358` / `25.1.8937393`).
 > - When pulling updates, preserve `externalNativeBuild` (`CMakeLists.txt` + `-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`) and `packaging { jniLibs { useLegacyPackaging = true } }` in `app/build.gradle.kts` to maintain 16 KB page-size alignment.
 
 ---

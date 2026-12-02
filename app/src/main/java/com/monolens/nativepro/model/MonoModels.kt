@@ -229,7 +229,7 @@ object AspectFrameMath {
         val top = if (intH <= safeH) {
             safeTop + (safeH - intH) / 2
         } else {
-            ((ch - intH) / 2).coerceAtLeast(0)
+            min(safeTop, ((ch - intH) / 2).coerceAtLeast(0))
         }
         return AspectFrameRect(left = left, top = top, width = intW, height = intH)
     }

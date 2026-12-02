@@ -5,7 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +49,7 @@ import com.monolens.nativepro.model.CapturedPhoto
 import com.monolens.nativepro.model.FilterSettings
 import com.monolens.nativepro.ui.components.CurvesEditor
 import com.monolens.nativepro.ui.components.TactileSliderRow
+import com.monolens.nativepro.ui.components.WrapChipFlow
 import com.monolens.nativepro.ui.theme.MonoYellow
 import com.monolens.nativepro.ui.theme.MonoZinc800
 import com.monolens.nativepro.ui.theme.MonoZinc900
@@ -238,12 +240,18 @@ fun GalleryEditorSheet(
                     )
                 }
 
-                2 -> Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                2 -> Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(strings.opticalBwFilter, color = Color.LightGray, fontSize = 11.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    WrapChipFlow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp
                     ) {
                         BwFilters.ALL.forEach { def ->
                             val selected = editSettings.colorFilter == def.id
@@ -253,7 +261,7 @@ fun GalleryEditorSheet(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (selected) Color.White else MonoZinc800)
                                     .clickable { editSettings = editSettings.copy(colorFilter = def.id) }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -268,6 +276,37 @@ fun GalleryEditorSheet(
                                     color = if (selected) Color.Black else Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(strings.filmRecipes, color = Color.LightGray, fontSize = 11.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    WrapChipFlow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp
+                    ) {
+                        BwFilters.BUILT_IN_RECIPES.forEach { recipe ->
+                            val isSelected = recipe.settings == editSettings
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) MonoYellow else MonoZinc800)
+                                    .border(
+                                        1.dp,
+                                        if (isSelected) MonoYellow else Color.White.copy(alpha = 0.1f),
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { editSettings = recipe.settings }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = recipe.name,
+                                    color = if (isSelected) Color.Black else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
                         }

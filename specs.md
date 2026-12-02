@@ -102,13 +102,14 @@ Fully compliant with **16 KB memory pages** (Android 15 / 16) and **ARM64** arch
 
 ## 4. OpenGL ES 3.0 Monochrome Shading Engine (`MonoShaders.kt`, `MonoGlRenderer.kt`, `OffscreenGpuProcessor.kt`)
 
-### 4.1. 6 Physical Optical B&W Glass Filter Emulations
+### 4.1. 7 Physical Optical B&W Glass Filter Emulations
 1. **Neutral:** Balanced panchromatic response for general lighting.
 2. **Yellow:** Subtly darkens blue skies, enhances clouds and portraits.
 3. **Orange:** Increases contrast between sky and architecture, cuts atmospheric haze.
 4. **Red:** Dramatic near-black skies, stark architectural and landscape contrast.
 5. **Green:** Differentiates foliage in landscapes and renders natural skin tones.
 6. **Blue:** Enhances atmospheric mist and haze with a vintage orthochromatic look.
+7. **Hoya R72 (IR):** Real-time 720nm infrared simulation in GLSL ES that crushes blue/cyan skies to near-black while lifting green foliage (*Wood Effect*).
 
 ### 4.2. 16-bit Precision Tone LUT (`CurveMath.kt`)
 - 1D Lookup Table with 1024 entries packed in RGBA8 format (16-bit interpolation precision).
@@ -201,7 +202,7 @@ Fully compliant with **16 KB memory pages** (Android 15 / 16) and **ARM64** arch
 - **Exposure Tab:** Auto EV (`±2.0 EV`) or full Manual Shutter Speed + ISO controls.
 - **Levels Tab:** Input Black Point, Input White Point, Mid-tones (Gamma), and Global Contrast sliders (double-tap any row to reset).
 - **Film Tab:**
-  - Instant switching between the 6 optical glass B&W filters.
+  - Instant switching between the 7 optical glass B&W filters (including Hoya R72 IR).
   - Factory-calibrated classic black & white film stock presets plus custom user recipes (create, save, delete) persisted in `SharedPreferences`.
   - Continuous sliders for Film Grain and Optical Vignette.
 - **Transparent Live-Preview Mode:** While dragging curve points or any adjustment slider, the drawer and bottom dock fade smoothly to transparent so tonal changes can be evaluated in real time across the full viewfinder.

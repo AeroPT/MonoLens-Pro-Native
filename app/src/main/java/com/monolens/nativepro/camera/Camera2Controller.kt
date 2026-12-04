@@ -479,14 +479,26 @@ class Camera2Controller(
         val lens = currentLens ?: return
         val clamped = newZoom.coerceIn(lens.minZoom, lens.maxZoom)
         if (abs(clamped - zoomRatio) < 0.003f) return
+        val prevZoom = zoomRatio
         zoomRatio = clamped
         // If user zooms above native hardware maxZoom, pass residual digital zoom to GL shader
         val hwMax = getHardwareMaxZoom()
         val shaderZoom = if (zoomRatio > hwMax) zoomRatio / hwMax else 1.0f
         currentSoftwareZoom = shaderZoom
         onSoftwareZoomChanged(shaderZoom)
-        bgHandler?.removeCallbacks(zoomApplyRunnable)
-        bgHandler?.post(zoomApplyRunnable)
+        val crossedUwRawBoundary = (includeRawOutput || zslRawMode) &&
+            !lens.isFront && lens.minZoom < 0.95f &&
+            ((prevZoom < 0.98f) != (clamped < 0.98f))
+        if (crossedUwRawBoundary) {
+            bgHandler?.removeCallbacks(zoomApplyRunnable)
+            bgHandler?.post {
+                val active = currentLens ?: return@post
+                openInternal(active)
+            }
+        } else {
+            bgHandler?.removeCallbacks(zoomApplyRunnable)
+            bgHandler?.post(zoomApplyRunnable)
+        }
     }
 
     fun updateFocus(
@@ -1054,7 +1066,13 @@ class Camera2Controller(
 
             previewSize = selectPreviewSize(map.getOutputSizes(SurfaceTexture::class.java))
             jpegSize = maxByArea(map.getOutputSizes(ImageFormat.JPEG)) ?: Size(4032, 3024)
-            rawSize = if (includeRawOutput || zslRawMode) maxByArea(map.getOutputSizes(ImageFormat.RAW_SENSOR)) else null
+            val suppressRawForLogicalUw = (includeRawOutput || zslRawMode) &&
+                !lens.isFront && lens.minZoom < 0.95f && zoomRatio < 0.98f
+            rawSize = if ((includeRawOutput || zslRawMode) && !suppressRawForLogicalUw) {
+                maxByArea(map.getOutputSizes(ImageFormat.RAW_SENSOR))
+            } else {
+                null
+            }
 
             st.setDefaultBufferSize(previewSize.width, previewSize.height)
             previewSurface = Surface(st)
@@ -1427,11 +1445,26 @@ class Camera2Controller(
     ) {
         builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
 
+        val hwMax = getHardwareMaxZoom()
+        val hwZoom = zoomRatio.coerceIn(lens.minZoom, hwMax)
+
+        // Pixel Ultra-Wide sensors typically lack OIS; forcing OIS_ON below 1x can keep the HAL locked on the 1x main sensor
+        val desiredOisMode = if (hwZoom < 0.98f) {
+            CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF
+        } else {
+            CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON
+        }
         setIfSupported(
             builder, chars,
             CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION,
             CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-            CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON
+            desiredOisMode
+        )
+        setIfSupported(
+            builder, chars,
+            CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES,
+            CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+            CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF
         )
 
         val manFocus = manualFocusDistance
@@ -1493,8 +1526,6 @@ class Camera2Controller(
             }
         }
 
-        val hwMax = getHardwareMaxZoom()
-        val hwZoom = zoomRatio.coerceIn(lens.minZoom, hwMax)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val zr = chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
             if (zr != null) {
@@ -1725,7 +1756,9 @@ class Camera2Controller(
             val lo = r.lower
             val hi = r.upper
             if (hi > 30) continue
-            val score = hi * 100 + lo
+            // Prefer variable ranges ending at 30fps (e.g. [7, 30] / [15, 30]) so all physical sensors switch smoothly
+            val varBonus = if (lo < hi) 500 else 0
+            val score = hi * 100 + varBonus - lo
             if (score > bestScore) {
                 bestScore = score
                 best = r

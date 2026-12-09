@@ -86,6 +86,7 @@ data class AppStrings(
     val galleryEmptySub: String,
     val exportBw: String,
     val exportDng: String,
+    val exportColor: String,
     val reedit: String,
     val snapseedLabel: String,
     val snapseedChooseTitle: String,
@@ -136,6 +137,9 @@ data class AppStrings(
     val photosDeleted: (Int) -> String,
     val savedBwSuccess: String,
     val savedDngSuccess: String,
+    val savedColorSuccess: String,
+    val noDngAvailable: String,
+    val noDngSelected: String,
     val saveError: String,
     val sensorMaxSaved: (String, Boolean) -> String,
     val fastSaved: (Boolean) -> String,
@@ -272,6 +276,7 @@ val StringsPt = AppStrings(
     galleryEmptySub = "Fotografe com o MonoLens Pro para ver as suas fotos aqui.",
     exportBw = "Exportar P&B",
     exportDng = "Exportar DNG",
+    exportColor = "Exportar Cor",
     reedit = "Reeditar",
     snapseedLabel = "Snapseed",
     snapseedChooseTitle = "Abrir no Snapseed",
@@ -317,14 +322,17 @@ val StringsPt = AppStrings(
     deleteSelected = { n -> "Apagar ($n)" },
     galleryCount = { n -> "$n FOTOS • P&B" },
     batchExportSuccess = { n ->
-        if (n == 1) "1 ficheiro exportado para Pictures/MonoLensPro!"
-        else "$n ficheiros exportados para Pictures/MonoLensPro!"
+        if (n == 1) "1 ficheiro exportado para DCIM/MonoLensPro!"
+        else "$n ficheiros exportados para DCIM/MonoLensPro!"
     },
     batchExportPartial = { ok, fail -> "$ok exportado(s), $fail falhou(aram)." },
     photoDeleted = "1 foto apagada",
     photosDeleted = { n -> "$n fotos apagadas" },
-    savedBwSuccess = "Foto guardada em Pictures/MonoLensPro",
-    savedDngSuccess = "RAW (.dng) guardado em Pictures/MonoLensPro",
+    savedBwSuccess = "Foto guardada em DCIM/MonoLensPro",
+    savedDngSuccess = "RAW (.dng) guardado em DCIM/MonoLensPro",
+    savedColorSuccess = "Foto original a cores guardada em DCIM/MonoLensPro",
+    noDngAvailable = "Nenhum ficheiro RAW (.dng) disponível para esta foto.",
+    noDngSelected = "Nenhuma das fotos selecionadas tem ficheiro RAW (.dng).",
     saveError = "Erro ao exportar imagem.",
     sensorMaxSaved = { mp, raw ->
         if (raw) "$mp MP P&B + RAW guardados na app" else "$mp MP P&B guardada na app"
@@ -487,6 +495,7 @@ val StringsEn = AppStrings(
     galleryEmptySub = "Take photos with MonoLens Pro to see them here.",
     exportBw = "Export B&W",
     exportDng = "Export DNG",
+    exportColor = "Export Color",
     reedit = "Re-edit",
     snapseedLabel = "Snapseed",
     snapseedChooseTitle = "Open in Snapseed",
@@ -532,14 +541,17 @@ val StringsEn = AppStrings(
     deleteSelected = { n -> "Delete ($n)" },
     galleryCount = { n -> "$n PHOTOS • B&W" },
     batchExportSuccess = { n ->
-        if (n == 1) "1 file exported to Pictures/MonoLensPro!"
-        else "$n files exported to Pictures/MonoLensPro!"
+        if (n == 1) "1 file exported to DCIM/MonoLensPro!"
+        else "$n files exported to DCIM/MonoLensPro!"
     },
     batchExportPartial = { ok, fail -> "$ok exported, $fail failed." },
     photoDeleted = "1 photo deleted",
     photosDeleted = { n -> "$n photos deleted" },
-    savedBwSuccess = "Photo saved to Pictures/MonoLensPro",
-    savedDngSuccess = "RAW (.dng) saved to Pictures/MonoLensPro",
+    savedBwSuccess = "Photo saved to DCIM/MonoLensPro",
+    savedDngSuccess = "RAW (.dng) saved to DCIM/MonoLensPro",
+    savedColorSuccess = "Original color photo saved to DCIM/MonoLensPro",
+    noDngAvailable = "No RAW (.dng) file available for this photo.",
+    noDngSelected = "None of the selected photos contain a RAW (.dng) file.",
     saveError = "Error exporting image.",
     sensorMaxSaved = { mp, raw ->
         if (raw) "$mp MP B&W + RAW saved in app" else "$mp MP B&W saved in app"

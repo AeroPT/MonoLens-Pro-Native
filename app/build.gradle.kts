@@ -8,11 +8,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.monolens.nativepro"
+        applicationId = "com.aeropt.monolens"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "3.2.1"
+        versionCode = 9
+        versionName = "3.3.0"
 
         vectorDrawables {
             useSupportLibrary = true

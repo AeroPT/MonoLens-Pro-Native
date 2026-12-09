@@ -143,9 +143,9 @@ Native Android monochrome camera application **built and optimized specifically 
   - Automatic cleanup of temporary frame files (`~150 MB` per burst) immediately upon successful fusion into final JPEG and DNG.
 - **Non-Destructive GPU Re-Editor:** Re-open any saved photo to adjust optical filters, spline curves, grain, and vignette, saving a new GPU-rendered copy with preserved EXIF/GPS tags.
 - **Export & External Handoff:**
-  - Single photo export to Android's public library (`Pictures/MonoLensPro`).
+  - Single photo export to Android's public library (`DCIM/MonoLensPro`).
   - Multi-selection batch export dialog ("B&W Only", "RAW Only", or "Both").
-  - **Auto-Export:** Automatically copies each capture to `Pictures/MonoLensPro` upon shooting.
+  - **Auto-Export:** Automatically copies each capture to `DCIM/MonoLensPro` upon shooting.
   - **Snapseed Direct Integration:** One-tap intent handoff of JPG or DNG files to Snapseed via native `FileProvider`.
   - Batch deletion with safety confirmation dialog.
 

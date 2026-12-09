@@ -1041,11 +1041,12 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
                                     location = activeLoc
                                 )
 
+                                val anchorDngFile = File(burstDir, "anchor.dng").takeIf { it.exists() && it.length() > 0L }
                                 val saved = galleryRepo.saveNewPhoto(
                                     id = photoId,
                                     bwBitmap = uprightPreview,
                                     originalFileOrBitmap = null,
-                                    dngTempFile = null,
+                                    dngTempFile = anchorDngFile,
                                     captureMode = CaptureMode.ZSL_RAW,
                                     settings = settingsSnap,
                                     timestamp = ts,
@@ -1130,7 +1131,7 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
             _freezeBitmap.value = freezeBmp
 
             cameraController.captureFullSensorStill(
-                wantRaw = wantDng && mode == CaptureMode.SENSOR_MAX,
+                wantRaw = wantDng && (mode == CaptureMode.SENSOR_MAX || mode == CaptureMode.STREAM_4K),
                 location = activeLoc,
                 onSuccess = { output ->
                     viewModelScope.launch {
@@ -1275,25 +1276,37 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
         showToast(if (n == 1) _strings.value.photoDeleted else _strings.value.photosDeleted(n))
     }
 
-    suspend fun exportSingle(photo: CapturedPhoto, saveDng: Boolean) {
+    suspend fun exportSingle(photo: CapturedPhoto, target: String) {
         try {
-            if (saveDng) {
-                val dng = photo.dngPath?.let { File(it) }?.takeIf { it.exists() }
-                if (dng != null) {
-                    MediaExporter.saveFileToAndroidGallery(ctx, dng, "RAW_${photo.timestamp}.dng", "image/x-adobe-dng", photo.timestamp)
-                    showToast(_strings.value.savedDngSuccess)
-                    return
+            when (target) {
+                "dng" -> {
+                    val dng = photo.dngPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+                    if (dng != null) {
+                        MediaExporter.saveFileToAndroidGallery(ctx, dng, "RAW_${photo.timestamp}.dng", "image/x-adobe-dng", photo.timestamp)
+                        showToast(_strings.value.savedDngSuccess)
+                    } else {
+                        showToast(_strings.value.noDngAvailable)
+                    }
                 }
-                val orig = photo.originalPath?.let { File(it) }?.takeIf { it.exists() }
-                if (orig != null) {
-                    MediaExporter.saveFileToAndroidGallery(ctx, orig, "ORIG_${photo.timestamp}.jpg", "image/jpeg", photo.timestamp)
-                    showToast(_strings.value.savedBwSuccess)
-                    return
+                "color" -> {
+                    val orig = photo.originalPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+                    if (orig != null) {
+                        MediaExporter.saveFileToAndroidGallery(ctx, orig, "ORIG_${photo.timestamp}.jpg", "image/jpeg", photo.timestamp)
+                        showToast(_strings.value.savedColorSuccess)
+                    } else {
+                        showToast(_strings.value.saveError)
+                    }
+                }
+                else -> { // "bw"
+                    val bw = File(photo.bwPath)
+                    if (bw.exists() && bw.length() > 0L) {
+                        MediaExporter.saveFileToAndroidGallery(ctx, bw, "MONO_${photo.timestamp}.jpg", "image/jpeg", photo.timestamp)
+                        showToast(_strings.value.savedBwSuccess)
+                    } else {
+                        showToast(_strings.value.saveError)
+                    }
                 }
             }
-            val bw = File(photo.bwPath)
-            MediaExporter.saveFileToAndroidGallery(ctx, bw, "MONO_${photo.timestamp}.jpg", "image/jpeg", photo.timestamp)
-            showToast(_strings.value.savedBwSuccess)
         } catch (_: Throwable) {
             showToast(_strings.value.saveError)
         }
@@ -1309,21 +1322,23 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
         for (p in selectedPhotos) {
             if (mode == "bw" || mode == "both") {
                 val bw = File(p.bwPath)
-                if (bw.exists()) tasks.add(ExportTask(bw, "MONO_${p.timestamp}.jpg", "image/jpeg", p.timestamp))
+                if (bw.exists() && bw.length() > 0L) tasks.add(ExportTask(bw, "MONO_${p.timestamp}.jpg", "image/jpeg", p.timestamp))
             }
             if (mode == "dng" || mode == "both") {
-                val dng = p.dngPath?.let { File(it) }?.takeIf { it.exists() }
+                val dng = p.dngPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
                 if (dng != null) {
                     tasks.add(ExportTask(dng, "RAW_${p.timestamp}.dng", "image/x-adobe-dng", p.timestamp))
-                } else {
-                    val orig = p.originalPath?.let { File(it) }?.takeIf { it.exists() }
-                    if (orig != null) {
-                        tasks.add(ExportTask(orig, "ORIG_${p.timestamp}.jpg", "image/jpeg", p.timestamp))
-                    }
                 }
             }
         }
-        if (tasks.isEmpty()) return false
+        if (tasks.isEmpty()) {
+            if (mode == "dng") {
+                showToast(_strings.value.noDngSelected)
+            } else {
+                showToast(_strings.value.saveError)
+            }
+            return false
+        }
 
         var ok = 0
         var fail = 0

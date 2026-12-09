@@ -22,7 +22,7 @@ Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetur
 | **Shaders de Computação** | 7 Compute Shaders GLSL 450 compilados para SPIR-V via `glslc` |
 | **Compatibilidade de 16 KB** | Segmentos ELF `PT_LOAD` alinhados a 16384 bytes (`-Wl,-z,max-page-size=16384`) + `useLegacyPackaging = true` |
 | **Processamento Offscreen** | FBO com textura `GL_TEXTURE_2D` + EGL Pbuffer 1×1 (suporte até 50 MP) |
-| **Armazenamento** | Scoped Storage com `MediaStore` (`Pictures/MonoLensPro`) + galeria privada interna |
+| **Armazenamento** | Scoped Storage com `MediaStore` (`DCIM/MonoLensPro`) + galeria privada interna |
 
 ---
 
@@ -228,12 +228,12 @@ Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetur
 - Guarda uma nova cópia processada pela GPU mantendo intactos todos os dados EXIF e GPS originais.
 
 ### 7.4. Exportação e Partilha Externa
-- Exportação individual para a galeria pública do sistema (`Pictures/MonoLensPro`).
+- Exportação individual para a galeria pública do sistema (`DCIM/MonoLensPro`).
 - Modo de seleção múltipla para exportação em lote com opção de escolher:
   - "Apenas P&B (JPG)"
   - "Apenas RAW (DNG)"
   - "Ambos (JPG + DNG)"
-- **Auto-Exportação:** Guarda automaticamente uma cópia em `Pictures/MonoLensPro` no ato do disparo.
+- **Auto-Exportação:** Guarda automaticamente uma cópia em `DCIM/MonoLensPro` no ato do disparo.
 - **Integração Direta com Snapseed:**
   - Envio direto de imagens JPG ou ficheiros DNG para o Snapseed através do `FileProvider` nativo.
 - Eliminação em lote com diálogo de confirmação seguro.

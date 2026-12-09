@@ -1007,7 +1007,7 @@ class Camera2Controller(
                             } finally {
                                 dngCreator.close()
                             }
-                            dngFile = outDng
+                            dngFile = outDng.takeIf { it.exists() && it.length() > 0L }
                         }
                     } catch (_: Throwable) {
                         dngFile = null

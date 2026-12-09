@@ -22,7 +22,7 @@ Fully compliant with **16 KB memory pages** (Android 15 / 16) and **ARM64** arch
 | **Compute Shaders** | 7 GLSL 450 Compute Shaders compiled to SPIR-V via `glslc` |
 | **16 KB Page Compatibility** | ELF `PT_LOAD` segments aligned to 16384 bytes (`-Wl,-z,max-page-size=16384`) + `useLegacyPackaging = true` |
 | **Offscreen Processing** | `GL_TEXTURE_2D` FBO + 1×1 EGL Pbuffer (supports up to 50 MP) |
-| **Storage & Export** | Android Scoped Storage via `MediaStore` (`Pictures/MonoLensPro`) + private app gallery |
+| **Storage & Export** | Android Scoped Storage via `MediaStore` (`DCIM/MonoLensPro`) + private app gallery |
 
 ---
 
@@ -228,12 +228,12 @@ Fully compliant with **16 KB memory pages** (Android 15 / 16) and **ARM64** arch
 - Saves a new GPU-processed copy while preserving all original EXIF and GPS tags.
 
 ### 7.4. Export & External Handoff
-- Single photo export to Android's public library (`Pictures/MonoLensPro`).
+- Single photo export to Android's public library (`DCIM/MonoLensPro`).
 - Multi-selection batch export dialog with choice of:
   - "B&W Only (JPG)"
   - "RAW Only (DNG)"
   - "Both (JPG + DNG)"
-- **Auto-Export:** Automatically copies each capture to `Pictures/MonoLensPro` upon shooting.
+- **Auto-Export:** Automatically copies each capture to `DCIM/MonoLensPro` upon shooting.
 - **Direct Snapseed Integration:**
   - One-tap intent handoff of JPG or DNG files to Snapseed via native `FileProvider`.
 - Batch deletion with safety confirmation dialog.

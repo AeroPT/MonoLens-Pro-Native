@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
                         onToggleLang = { vm.toggleLang() },
                         onBack = { vm.closeGallery() },
                         onDeletePhotos = { ids -> vm.deletePhotos(ids) },
-                        onExportSingle = { p, dng -> vm.exportSingle(p, dng) },
+                        onExportSingle = { p, target -> vm.exportSingle(p, target) },
                         onExportBatch = { list, mode, onProg -> vm.exportBatch(list, mode, onProg) },
                         onOpenInSnapseed = { p, fmt -> vm.openInSnapseed(p, fmt) },
                         onSaveEditedCopy = { p, s -> vm.saveEditedCopy(p, s) },

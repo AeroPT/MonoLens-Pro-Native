@@ -139,7 +139,7 @@ fun GalleryScreen(
     onToggleLang: () -> Unit,
     onBack: () -> Unit,
     onDeletePhotos: suspend (Set<String>) -> Unit,
-    onExportSingle: suspend (CapturedPhoto, Boolean) -> Unit,
+    onExportSingle: suspend (CapturedPhoto, String) -> Unit,
     onExportBatch: suspend (List<CapturedPhoto>, String, (Int, Int) -> Unit) -> Boolean,
     onOpenInSnapseed: suspend (CapturedPhoto, String) -> Unit,
     onSaveEditedCopy: suspend (CapturedPhoto, FilterSettings) -> Boolean,
@@ -227,7 +227,7 @@ private fun GalleryPhotoViewer(
     onSelectIndex: (Int?) -> Unit,
     onStartEditing: () -> Unit,
     onDeletePhotos: suspend (Set<String>) -> Unit,
-    onExportSingle: suspend (CapturedPhoto, Boolean) -> Unit,
+    onExportSingle: suspend (CapturedPhoto, String) -> Unit,
     onOpenInSnapseed: suspend (CapturedPhoto, String) -> Unit,
     onProcessSingleBurst: suspend (String, MfsrScale?) -> Boolean
 ) {
@@ -394,14 +394,21 @@ private fun GalleryPhotoViewer(
             onExportBw = {
                 scope.launch {
                     isBusySingle = true
-                    onExportSingle(selectedPhoto, false)
+                    onExportSingle(selectedPhoto, "bw")
                     isBusySingle = false
                 }
             },
             onExportDng = {
                 scope.launch {
                     isBusySingle = true
-                    onExportSingle(selectedPhoto, true)
+                    onExportSingle(selectedPhoto, "dng")
+                    isBusySingle = false
+                }
+            },
+            onExportColor = {
+                scope.launch {
+                    isBusySingle = true
+                    onExportSingle(selectedPhoto, "color")
                     isBusySingle = false
                 }
             },
@@ -411,7 +418,7 @@ private fun GalleryPhotoViewer(
                 onStartEditing()
             },
             onSnapseed = {
-                val hasDng = selectedPhoto.dngPath != null && File(selectedPhoto.dngPath).exists()
+                val hasDng = selectedPhoto.dngPath?.let { File(it) }?.let { f -> f.exists() && f.length() > 0L } == true
                 if (hasDng) {
                     showSnapseedChoice = true
                 } else {
@@ -898,11 +905,15 @@ private fun GalleryViewerActionsBar(
     isBusySingle: Boolean,
     onExportBw: () -> Unit,
     onExportDng: () -> Unit,
+    onExportColor: () -> Unit,
     onEdit: () -> Unit,
     onSnapseed: () -> Unit,
     onRequestDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hasRealDng = photo.dngPath?.let { File(it) }?.let { f -> f.exists() && f.length() > 0L } == true
+    val hasColorOrig = photo.originalPath?.let { File(it) }?.let { f -> f.exists() && f.length() > 0L } == true
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -921,7 +932,7 @@ private fun GalleryViewerActionsBar(
             Icon(Icons.Default.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
         }
 
-        if (photo.dngPath != null || photo.originalPath != null) {
+        if (hasRealDng) {
             ViewerActionItem(
                 label = strings.exportDng,
                 tint = MonoYellow,
@@ -929,6 +940,15 @@ private fun GalleryViewerActionsBar(
                 onClick = onExportDng
             ) {
                 Icon(Icons.Default.Download, contentDescription = null, tint = MonoYellow, modifier = Modifier.size(22.dp))
+            }
+        } else if (hasColorOrig) {
+            ViewerActionItem(
+                label = strings.exportColor,
+                tint = Color(0xFF38BDF8),
+                enabled = !isBusySingle,
+                onClick = onExportColor
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(22.dp))
             }
         }
 
@@ -1069,8 +1089,8 @@ private fun GalleryGridView(
                 batchProgress = batchProgress,
                 onExportClick = {
                     val selList = photos.filter { it.id in selectedIds }
-                    val hasAnyRaw = selList.any { it.dngPath != null || it.originalPath != null }
-                    if (hasAnyRaw) {
+                    val rawCount = selList.count { p -> p.dngPath?.let { File(it) }?.let { f -> f.exists() && f.length() > 0L } == true }
+                    if (rawCount > 0) {
                         showBatchExportChoice = true
                     } else {
                         scope.launch {
@@ -1102,7 +1122,7 @@ private fun GalleryGridView(
 
         if (showBatchExportChoice) {
             val selList = photos.filter { it.id in selectedIds }
-            val rawCount = selList.count { it.dngPath != null || it.originalPath != null }
+            val rawCount = selList.count { p -> p.dngPath?.let { File(it) }?.let { f -> f.exists() && f.length() > 0L } == true }
             ChoiceDialogOverlay(
                 title = strings.exportBatchTitle,
                 description = strings.exportBatchDesc(selList.size, rawCount),
@@ -1412,22 +1432,43 @@ private fun GalleryGridItem(
                     fontWeight = FontWeight.ExtraBold
                 )
             }
-        } else if (item.dngPath != null || item.originalPath != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(5.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = if (item.dngPath != null) "RAW DNG" else "RAW",
-                    color = MonoYellow,
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
+        } else {
+            val hasRealDng = item.dngPath?.let { File(it) }?.let { f -> f.exists() && f.length() > 0L } == true
+            val hasColorOrig = item.originalPath?.let { File(it) }?.let { f -> f.exists() && f.length() > 0L } == true
+            if (hasRealDng) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(5.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "RAW DNG",
+                        color = MonoYellow,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else if (hasColorOrig) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(5.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "ORIG JPG",
+                        color = Color(0xFF38BDF8),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

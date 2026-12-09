@@ -77,7 +77,7 @@ class GalleryRepository(private val context: Context) {
     ): CapturedPhoto = withContext(Dispatchers.IO) {
         val bwFile = File(rootDir, "MONO_$id.jpg")
         FileOutputStream(bwFile).use { out ->
-            bwBitmap.compress(Bitmap.CompressFormat.JPEG, 97, out)
+            bwBitmap.compress(Bitmap.CompressFormat.JPEG, 99, out)
             out.flush()
         }
 
@@ -119,7 +119,7 @@ class GalleryRepository(private val context: Context) {
         if (originalFileOrBitmap is Bitmap) {
             val origFile = File(rootDir, "ORIG_$id.jpg")
             FileOutputStream(origFile).use { out ->
-                originalFileOrBitmap.compress(Bitmap.CompressFormat.JPEG, 94, out)
+                originalFileOrBitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)
                 out.flush()
             }
             ExifHelper.writeJpegExif(
@@ -207,7 +207,7 @@ class GalleryRepository(private val context: Context) {
 
         val bwFile = File(current.bwPath)
         FileOutputStream(bwFile).use { out ->
-            bwBitmap.compress(Bitmap.CompressFormat.JPEG, 97, out)
+            bwBitmap.compress(Bitmap.CompressFormat.JPEG, 99, out)
             out.flush()
         }
 
@@ -255,7 +255,7 @@ class GalleryRepository(private val context: Context) {
         if (colorBitmap != null) {
             val origFile = File(rootDir, "ORIG_${current.id}.jpg")
             FileOutputStream(origFile).use { out ->
-                colorBitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+                colorBitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)
                 out.flush()
             }
             ExifHelper.writeJpegExif(

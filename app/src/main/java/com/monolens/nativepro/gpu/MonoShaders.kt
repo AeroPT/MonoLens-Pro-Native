@@ -85,16 +85,21 @@ float applyVignetteAndGrain(float lum, vec2 screenUv, vec2 fragPx) {
             outLum *= 1.0 - uVignette * 0.88 * smoothFalloff;
         }
     }
+
+    uint px = uint(fragPx.x);
+    uint py = uint(fragPx.y);
+    uint seedU = uint(uSeed);
+    uint h = (px * 374761393u + py * 668265263u + seedU * 2246822519u);
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    h = h ^ (h >> 16u);
+    float u1 = float(h & 0xFFu) / 255.0;
+    float u2 = float((h >> 8u) & 0xFFu) / 255.0;
+    float tri = u1 + u2 - 1.0;
+    
+    // Always apply subtle stochastic anti-banding dither to break quantization steps in smooth sky gradients (especially R72)
+    outLum += tri * (0.85 / 255.0);
+
     if (uGrain > 0.005) {
-        uint px = uint(fragPx.x);
-        uint py = uint(fragPx.y);
-        uint seedU = uint(uSeed);
-        uint h = (px * 374761393u + py * 668265263u + seedU * 2246822519u);
-        h = (h ^ (h >> 13u)) * 1274126177u;
-        h = h ^ (h >> 16u);
-        float u1 = float(h & 0xFFu) / 255.0;
-        float u2 = float((h >> 8u) & 0xFFu) / 255.0;
-        float tri = u1 + u2 - 1.0;
         float midWeight = 0.35 + 0.65 * (4.0 * outLum * (1.0 - outLum));
         outLum += tri * uGrain * (24.0 / 255.0) * midWeight;
     }

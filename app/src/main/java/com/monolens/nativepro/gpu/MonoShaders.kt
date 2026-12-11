@@ -29,6 +29,7 @@ uniform vec3 uChannelWeights;
 uniform int uFilterMode;
 uniform float uGrain;
 uniform float uVignette;
+uniform float uIrWoodBoost;
 uniform float uViewAspect;
 uniform float uSeed;
 uniform int uPeakingEnabled;
@@ -54,7 +55,7 @@ float computeMonoLuma(vec3 rgb) {
 
         float redLift = max(0.0, rgb.r - max(rgb.g, rgb.b)) * 0.22;
         float ir = base * (1.0 - skyMask) + redLift;
-        float woodLuma = min(1.0, base * 1.25 + 0.48);
+        float woodLuma = min(1.0, base * (1.0 + uIrWoodBoost * 1.50) + uIrWoodBoost * 0.70);
         return clamp(mix(ir, woodLuma, woodMask), 0.0, 1.0);
     }
     return clamp(dot(rgb, uChannelWeights), 0.0, 1.0);

@@ -140,6 +140,7 @@ data class AppStrings(
     val savedColorSuccess: String,
     val noDngAvailable: String,
     val noDngSelected: String,
+    val irWoodBoostLabel: String,
     val saveError: String,
     val sensorMaxSaved: (String, Boolean) -> String,
     val fastSaved: (Boolean) -> String,
@@ -333,6 +334,7 @@ val StringsPt = AppStrings(
     savedColorSuccess = "Foto original a cores guardada em DCIM/MonoLensPro",
     noDngAvailable = "Nenhum ficheiro RAW (.dng) disponível para esta foto.",
     noDngSelected = "Nenhuma das fotos selecionadas tem ficheiro RAW (.dng).",
+    irWoodBoostLabel = "Brilho Folhagem IR",
     saveError = "Erro ao exportar imagem.",
     sensorMaxSaved = { mp, raw ->
         if (raw) "$mp MP P&B + RAW guardados na app" else "$mp MP P&B guardada na app"
@@ -552,6 +554,7 @@ val StringsEn = AppStrings(
     savedColorSuccess = "Original color photo saved to DCIM/MonoLensPro",
     noDngAvailable = "No RAW (.dng) file available for this photo.",
     noDngSelected = "None of the selected photos contain a RAW (.dng) file.",
+    irWoodBoostLabel = "IR Foliage Boost",
     saveError = "Error exporting image.",
     sensorMaxSaved = { mp, raw ->
         if (raw) "$mp MP B&W + RAW saved in app" else "$mp MP B&W saved in app"

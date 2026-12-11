@@ -44,10 +44,12 @@ import androidx.compose.ui.unit.sp
 import com.monolens.nativepro.gpu.OffscreenGpuProcessor
 import com.monolens.nativepro.i18n.AppLang
 import com.monolens.nativepro.i18n.AppStrings
+import com.monolens.nativepro.model.BwColorFilterId
 import com.monolens.nativepro.model.BwFilters
 import com.monolens.nativepro.model.CapturedPhoto
 import com.monolens.nativepro.model.FilterSettings
 import com.monolens.nativepro.ui.components.CurvesEditor
+import com.monolens.nativepro.ui.components.ScrollableMenuContainer
 import com.monolens.nativepro.ui.components.TactileSliderRow
 import com.monolens.nativepro.ui.components.WrapChipFlow
 import com.monolens.nativepro.ui.theme.MonoYellow
@@ -240,12 +242,15 @@ fun GalleryEditorSheet(
                     )
                 }
 
-                2 -> Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
+                2 -> {
+                    val tab2ScrollState = rememberScrollState()
+                    ScrollableMenuContainer(
+                        scrollState = tab2ScrollState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                     Text(strings.opticalBwFilter, color = Color.LightGray, fontSize = 11.sp)
                     Spacer(modifier = Modifier.height(6.dp))
                     WrapChipFlow(
@@ -279,6 +284,17 @@ fun GalleryEditorSheet(
                                 )
                             }
                         }
+                    }
+                    if (editSettings.colorFilter == BwColorFilterId.HOYA_R72) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        TactileSliderRow(
+                            label = strings.irWoodBoostLabel,
+                            valueText = "${(editSettings.irWoodBoost * 100f).roundToInt()}%",
+                            value = editSettings.irWoodBoost,
+                            range = 0f..1f,
+                            onValueChange = { v -> editSettings = editSettings.copy(irWoodBoost = v) },
+                            onDoubleTapReset = { editSettings = editSettings.copy(irWoodBoost = 0.5f) }
+                        )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(strings.filmRecipes, color = Color.LightGray, fontSize = 11.sp)
@@ -329,6 +345,8 @@ fun GalleryEditorSheet(
                         onDoubleTapReset = { editSettings = editSettings.copy(vignette = 0f) }
                     )
                 }
+            }
+            }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

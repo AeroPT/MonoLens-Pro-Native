@@ -290,7 +290,8 @@ data class FilterSettings(
     val curvePoints: List<CurvePoint> = listOf(CurvePoint(0f, 0f), CurvePoint(1f, 1f)),
     val colorFilter: BwColorFilterId = BwColorFilterId.NEUTRAL,
     val grain: Float = 0f,            // 0..1
-    val vignette: Float = 0f          // 0..1
+    val vignette: Float = 0f,         // 0..1
+    val irWoodBoost: Float = 0.5f     // 0..1 (Destaque de Folhagem IR no filtro R72)
 )
 
 data class FilmRecipe(

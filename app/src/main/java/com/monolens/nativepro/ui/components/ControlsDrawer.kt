@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monolens.nativepro.i18n.AppLang
 import com.monolens.nativepro.i18n.AppStrings
+import com.monolens.nativepro.model.BwColorFilterId
 import com.monolens.nativepro.model.BwFilters
 import com.monolens.nativepro.model.ControlTab
 import com.monolens.nativepro.model.ExposureMode
@@ -435,12 +436,13 @@ private fun FilmTabContent(
     onDeleteCustomRecipe: (String) -> Unit
 ) {
     var recipeName by remember { mutableStateOf("") }
+    val scrollState = rememberScrollState()
 
-    Column(
+    ScrollableMenuContainer(
+        scrollState = scrollState,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 360.dp)
-            .verticalScroll(rememberScrollState())
     ) {
         Column(modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = chromeAlpha }) {
             Text(strings.opticalBwFilter, color = Color.LightGray, fontSize = 11.sp)
@@ -477,6 +479,19 @@ private fun FilmTabContent(
                         )
                     }
                 }
+            }
+
+            if (settings.colorFilter == BwColorFilterId.HOYA_R72) {
+                Spacer(modifier = Modifier.height(10.dp))
+                TactileSliderRow(
+                    label = strings.irWoodBoostLabel,
+                    valueText = "${(settings.irWoodBoost * 100f).roundToInt()}%",
+                    value = settings.irWoodBoost,
+                    range = 0f..1f,
+                    onValueChange = { v -> onChange(settings.copy(irWoodBoost = v)) },
+                    onInteractingChange = { onSliderInteracting("irWoodBoost", it) },
+                    onDoubleTapReset = { onChange(settings.copy(irWoodBoost = 0.5f)) }
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -557,31 +572,31 @@ private fun FilmTabContent(
                     Text(strings.saveRecipe, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        TactileSliderRow(
-            label = strings.grain,
-            valueText = "${(settings.grain * 100f).roundToInt()}%",
-            value = settings.grain,
-            range = 0f..1f,
-            onValueChange = { v -> onChange(settings.copy(grain = v)) },
-            onDoubleTapReset = { onChange(settings.copy(grain = 0f)) },
-            onInteractingChange = { onSliderInteracting("grain", it) },
-            dimmed = activeSliderId != null && activeSliderId != "grain",
-            transparentActive = activeSliderId == "grain"
-        )
-        TactileSliderRow(
-            label = strings.vignette,
-            valueText = "${(settings.vignette * 100f).roundToInt()}%",
-            value = settings.vignette,
-            range = 0f..1f,
-            onValueChange = { v -> onChange(settings.copy(vignette = v)) },
-            onDoubleTapReset = { onChange(settings.copy(vignette = 0f)) },
-            onInteractingChange = { onSliderInteracting("vignette", it) },
-            dimmed = activeSliderId != null && activeSliderId != "vignette",
-            transparentActive = activeSliderId == "vignette"
-        )
+            Spacer(modifier = Modifier.height(8.dp))
+            TactileSliderRow(
+                label = strings.grain,
+                valueText = "${(settings.grain * 100f).roundToInt()}%",
+                value = settings.grain,
+                range = 0f..1f,
+                onValueChange = { v -> onChange(settings.copy(grain = v)) },
+                onDoubleTapReset = { onChange(settings.copy(grain = 0f)) },
+                onInteractingChange = { onSliderInteracting("grain", it) },
+                dimmed = activeSliderId != null && activeSliderId != "grain",
+                transparentActive = activeSliderId == "grain"
+            )
+            TactileSliderRow(
+                label = strings.vignette,
+                valueText = "${(settings.vignette * 100f).roundToInt()}%",
+                value = settings.vignette,
+                range = 0f..1f,
+                onValueChange = { v -> onChange(settings.copy(vignette = v)) },
+                onDoubleTapReset = { onChange(settings.copy(vignette = 0f)) },
+                onInteractingChange = { onSliderInteracting("vignette", it) },
+                dimmed = activeSliderId != null && activeSliderId != "vignette",
+                transparentActive = activeSliderId == "vignette"
+            )
+        }
     }
 }
 

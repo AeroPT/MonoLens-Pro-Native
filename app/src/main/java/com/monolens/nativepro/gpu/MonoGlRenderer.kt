@@ -43,6 +43,7 @@ class MonoGlRenderer(
     private var uFilterModeLoc = -1
     private var uGrainLoc = -1
     private var uVignetteLoc = -1
+    private var uIrWoodBoostLoc = -1
     private var uViewAspectLoc = -1
     private var uSeedLoc = -1
     private var uPeakingEnabledLoc = -1
@@ -208,6 +209,7 @@ class MonoGlRenderer(
         uFilterModeLoc = GLES30.glGetUniformLocation(programId, "uFilterMode")
         uGrainLoc = GLES30.glGetUniformLocation(programId, "uGrain")
         uVignetteLoc = GLES30.glGetUniformLocation(programId, "uVignette")
+        uIrWoodBoostLoc = GLES30.glGetUniformLocation(programId, "uIrWoodBoost")
         uViewAspectLoc = GLES30.glGetUniformLocation(programId, "uViewAspect")
         uSeedLoc = GLES30.glGetUniformLocation(programId, "uSeed")
         uPeakingEnabledLoc = GLES30.glGetUniformLocation(programId, "uPeakingEnabled")
@@ -341,6 +343,7 @@ class MonoGlRenderer(
         GLES30.glUniform1i(uFilterModeLoc, filterMode)
         GLES30.glUniform1f(uGrainLoc, settings.grain)
         GLES30.glUniform1f(uVignetteLoc, settings.vignette)
+        GLES30.glUniform1f(uIrWoodBoostLoc, settings.irWoodBoost)
         GLES30.glUniform1f(uViewAspectLoc, targetW.toFloat() / targetH.toFloat())
         GLES30.glUniform1f(uSeedLoc, ((System.currentTimeMillis() and 0xFFFFL) or 1L).toFloat())
 

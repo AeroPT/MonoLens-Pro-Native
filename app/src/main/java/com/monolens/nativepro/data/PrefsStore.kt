@@ -224,6 +224,7 @@ class PrefsStore(context: Context) {
             put("colorFilter", s.colorFilter.id)
             put("grain", s.grain.toDouble())
             put("vignette", s.vignette.toDouble())
+            put("irWoodBoost", s.irWoodBoost.toDouble())
             val pts = JSONArray()
             for (p in s.curvePoints) {
                 pts.put(JSONObject().apply {
@@ -263,7 +264,8 @@ class PrefsStore(context: Context) {
                 curvePoints = pts,
                 colorFilter = BwColorFilterId.fromId(obj.optString("colorFilter", "neutral")),
                 grain = obj.optDouble("grain", 0.0).toFloat().coerceIn(0f, 1f),
-                vignette = obj.optDouble("vignette", 0.0).toFloat().coerceIn(0f, 1f)
+                vignette = obj.optDouble("vignette", 0.0).toFloat().coerceIn(0f, 1f),
+                irWoodBoost = obj.optDouble("irWoodBoost", 0.5).toFloat().coerceIn(0f, 1f)
             )
         }
     }

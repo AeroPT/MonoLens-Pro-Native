@@ -509,6 +509,7 @@ private fun CameraTelemetryRow(
     val ettrTrimEv by vm.ettrTrimEv.collectAsState()
     val rawClippedRatio by vm.rawClippedRatio.collectAsState()
     val aeLocked by vm.aeLocked.collectAsState()
+    val ev by vm.ev.collectAsState()
     var histogramCompact by remember { mutableStateOf(false) }
 
     val hasLiveTelemetry = liveExposure.iso > 0 || liveExposure.exposureNs > 0L
@@ -535,6 +536,8 @@ private fun CameraTelemetryRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            EvCompensationBadge(ev = ev, onReset = { vm.setEv(0f) })
+
             if (exposureMode == ExposureMode.AUTO) {
                 EttrBadgePill(
                     ettrEnabled = ettrEnabled,
@@ -678,6 +681,46 @@ private fun EttrBadgePill(
             fontSize = 8.5.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EvCompensationBadge(ev: Float, onReset: () -> Unit) {
+    val isNonZero = abs(ev) >= 0.01f
+    val sign = if (ev > 0f) "+" else ""
+    val text = if (isNonZero) String.format(Locale.US, "%s%.1f EV", sign, ev) else "0.0 EV"
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isNonZero) MonoYellow.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.50f))
+            .border(
+                1.dp,
+                if (isNonZero) MonoYellow else Color.White.copy(alpha = 0.12f),
+                RoundedCornerShape(8.dp)
+            )
+            .then(
+                if (isNonZero) {
+                    Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = onReset
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (isNonZero) Color.Black else Color.White.copy(alpha = 0.88f),
+            fontSize = 9.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = if (isNonZero) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
     }
@@ -1056,14 +1099,17 @@ private fun CameraShutterRow(
         it.burstStatus == BurstStatus.PENDING || it.burstStatus == BurstStatus.PROCESSING
     }
 
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        contentAlignment = Alignment.Center
     ) {
-        Box(modifier = Modifier.size(54.dp)) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .align(Alignment.CenterStart)
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1124,9 +1170,14 @@ private fun CameraShutterRow(
                 .clip(CircleShape)
                 .background(if (countdown != null) MonoYellow else Color.White)
                 .clickable(enabled = !isCapturing) { vm.onShutterPressed() }
+                .align(Alignment.Center)
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
                     .size(44.dp)

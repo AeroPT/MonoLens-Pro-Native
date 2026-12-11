@@ -233,6 +233,7 @@ object OffscreenGpuProcessor {
             GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uFilterMode"), filterMode)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(prog, "uGrain"), settings.grain)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(prog, "uVignette"), settings.vignette)
+            GLES30.glUniform1f(GLES30.glGetUniformLocation(prog, "uIrWoodBoost"), settings.irWoodBoost)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(prog, "uViewAspect"), w.toFloat() / h.toFloat())
             GLES30.glUniform1f(GLES30.glGetUniformLocation(prog, "uSeed"), ((System.currentTimeMillis() and 0xFFFFL) or 1L).toFloat())
             GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uPeakingEnabled"), 0)

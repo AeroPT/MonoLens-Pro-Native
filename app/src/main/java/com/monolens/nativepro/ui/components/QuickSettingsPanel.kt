@@ -357,6 +357,8 @@ fun QuickSettingsPanel(
         )
     }
 
+    val panelScrollState = rememberScrollState()
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -368,7 +370,8 @@ fun QuickSettingsPanel(
             enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 3 }),
             exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 3 })
         ) {
-            Column(
+            ScrollableMenuContainer(
+                scrollState = panelScrollState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
@@ -391,10 +394,13 @@ fun QuickSettingsPanel(
                         indication = null,
                         onClick = {}
                     )
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -772,6 +778,7 @@ fun QuickSettingsPanel(
                             .background(Color.White.copy(alpha = 0.22f))
                     )
                 }
+            }
             }
         }
     }

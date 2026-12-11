@@ -4,7 +4,8 @@ Native Android monochrome camera application **built and optimized specifically 
 
 > **Target Devices:** Designed for **Google Pixel smartphones** (ARM64, Android 8.0+ / Android 15–16 16 KB page-size ready; compatible Camera2/Vulkan fallback supported on other ARM64 Android devices).  
 > **Side-by-side installation:** Configured with `applicationId = "com.monolens.nativepro"`, allowing seamless installation alongside the legacy build (`com.monolens.pro`) on the same device without conflicts.  
-> **Documentation:** Detailed functional and technical specifications are also available in [**English (`specs.md`)**](specs.md) and [**Portuguese (`specs_pt.md`)**](specs_pt.md).
+> **Documentation:** Detailed functional and technical specifications are available in [**English (`specs.md`)**](specs.md) and [**Portuguese (`specs_pt.md`)**](specs_pt.md).  
+> **Capture & MFSR User Guide:** Practical workflows for lenses, zoom, ZSL RAW vs. JPEG modes, and Vulkan LK-R processing in [**English (`CAPTURE_MODES_AND_MFSR_GUIDE.md`)**](CAPTURE_MODES_AND_MFSR_GUIDE.md) and [**Portuguese (`CAPTURE_MODES_AND_MFSR_GUIDE_pt.md`)**](CAPTURE_MODES_AND_MFSR_GUIDE_pt.md).
 
 ---
 
@@ -160,7 +161,11 @@ Native Android monochrome camera application **built and optimized specifically 
 ├── gradle.properties
 ├── gradlew / gradlew.bat
 ├── specs.md                  <-- Complete specifications in English
-├── specs_pt.md               <-- Especificações completas em Português
+├── specs_pt.md                       <-- Especificações completas em Português
+├── CAPTURE_MODES_AND_MFSR_GUIDE.md   <-- Capture modes, zoom & Vulkan MFSR guide (EN)
+├── CAPTURE_MODES_AND_MFSR_GUIDE_pt.md <-- Guia de modos de captura, zoom e MFSR (PT)
+├── CAPTURE_MODES_AND_MFSR_GUIDE.md   <-- Capture modes, zoom & Vulkan MFSR guide (EN)
+├── CAPTURE_MODES_AND_MFSR_GUIDE_pt.md <-- Guia de modos de captura, zoom e MFSR (PT)
 ├── gradle/
 │   └── wrapper/
 │       └── gradle-wrapper.properties
@@ -289,3 +294,5 @@ To ensure strict compatibility with Android 15/16 devices utilizing 16 KB memory
 - `android.permission.WRITE_EXTERNAL_STORAGE` (`maxSdkVersion="28"`) — legacy gallery export on Android 8–9; Android 10+ (API 29+) writes directly via `MediaStore` (`Pictures/MonoLensPro`) with scoped storage.
 - `<queries>` entry for `com.niksoftware.snapseed` — enables intent-based external editing through `androidx.core.content.FileProvider` (`${applicationId}.fileprovider`).
 - **Internal App Gallery:** Captured images and metadata index (`gallery_index.json`) are stored privately under `context.filesDir/monolens_gallery/`.
+
+

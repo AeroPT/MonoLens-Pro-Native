@@ -62,6 +62,7 @@ fun LogarithmicZoomBar(
     onResetZoom: () -> Unit,
     onSelectLens: (LensOption) -> Unit,
     onHapticTick: () -> Unit,
+    onToggleMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showMmOnRuler by remember { mutableStateOf(false) }
@@ -94,6 +95,28 @@ fun LogarithmicZoomBar(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onToggleMode != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MonoYellow)
+                            .clickable {
+                                onHapticTick()
+                                onToggleMode()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "ZOOM",
+                            color = Color.Black,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 presetStops.forEach { stop ->
                     val tol = maxOf(0.06f, stop * 0.10f)
                     val isSelected = abs(zoom - stop) <= tol &&
@@ -382,7 +405,7 @@ private fun LogarithmicRulerTrack(
 }
 
 @Composable
-private fun ZoomPresetChip(
+internal fun ZoomPresetChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit

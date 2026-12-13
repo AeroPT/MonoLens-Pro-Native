@@ -77,8 +77,10 @@ import com.monolens.nativepro.model.ControlTab
 import com.monolens.nativepro.model.ExposureMode
 import com.monolens.nativepro.model.LevelMode
 import com.monolens.nativepro.model.ScopeMode
+import com.monolens.nativepro.ui.components.BottomBarMode
 import com.monolens.nativepro.ui.components.CaptureModeSheet
 import com.monolens.nativepro.ui.components.ControlsDrawer
+import com.monolens.nativepro.ui.components.EvSliderBar
 import com.monolens.nativepro.ui.components.FocusReticleOverlay
 import com.monolens.nativepro.ui.components.FramingGridOverlay
 import com.monolens.nativepro.ui.components.HorizontalLevelView
@@ -907,6 +909,7 @@ private fun CameraBottomDockSection(
     val zoom by vm.zoom.collectAsState()
 
     var isAdjustingEffect by remember { mutableStateOf(false) }
+    var bottomBarMode by remember { mutableStateOf<BottomBarMode>(BottomBarMode.ZOOM) }
     val effectiveAdjusting = isAdjustingEffect && activeTab != null
     val dockBgAlpha by animateFloatAsState(
         targetValue = if (effectiveAdjusting) 0f else 0.94f,
@@ -975,15 +978,26 @@ private fun CameraBottomDockSection(
             }
 
             activeLens?.let { lens ->
-                LogarithmicZoomBar(
-                    lens = lens,
-                    allLenses = lenses,
-                    zoom = zoom.coerceIn(lens.minZoom, lens.maxZoom),
-                    onZoomChange = { vm.setZoom(it) },
-                    onResetZoom = { vm.resetZoom() },
-                    onSelectLens = { vm.selectLens(it) },
-                    onHapticTick = { vm.hapticZoomTick() }
-                )
+                if (bottomBarMode == BottomBarMode.ZOOM) {
+                    LogarithmicZoomBar(
+                        lens = lens,
+                        allLenses = lenses,
+                        zoom = zoom.coerceIn(lens.minZoom, lens.maxZoom),
+                        onZoomChange = { vm.setZoom(it) },
+                        onResetZoom = { vm.resetZoom() },
+                        onSelectLens = { vm.selectLens(it) },
+                        onHapticTick = { vm.hapticZoomTick() },
+                        onToggleMode = { bottomBarMode = BottomBarMode.EV }
+                    )
+                } else {
+                    EvSliderBar(
+                        ev = ev,
+                        onEvChange = { vm.setEv(it) },
+                        onResetEv = { vm.setEv(0f) },
+                        onToggleMode = { bottomBarMode = BottomBarMode.ZOOM },
+                        onHapticTick = { vm.hapticZoomTick() }
+                    )
+                }
             }
 
             ControlTabsRow(

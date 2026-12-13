@@ -11,8 +11,8 @@ android {
         applicationId = "com.aeropt.monolens"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "3.3.3"
+        versionCode = 13
+        versionName = "3.3.4"
 
         vectorDrawables {
             useSupportLibrary = true

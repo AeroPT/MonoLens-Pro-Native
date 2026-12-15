@@ -172,6 +172,9 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
     private val _autoExportEnabled = MutableStateFlow(prefs.loadAutoExport())
     val autoExportEnabled: StateFlow<Boolean> = _autoExportEnabled.asStateFlow()
 
+    private val _enhancedJpegEnabled = MutableStateFlow(prefs.loadEnhancedJpeg())
+    val enhancedJpegEnabled: StateFlow<Boolean> = _enhancedJpegEnabled.asStateFlow()
+
     private val _liveExposure = MutableStateFlow(LiveExposureInfo())
     val liveExposure: StateFlow<LiveExposureInfo> = _liveExposure.asStateFlow()
 
@@ -724,6 +727,13 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
         hapticLight()
     }
 
+    fun toggleEnhancedJpeg() {
+        val next = !_enhancedJpegEnabled.value
+        _enhancedJpegEnabled.value = next
+        prefs.saveEnhancedJpeg(next)
+        hapticLight()
+    }
+
     fun toggleHistogram() {
         val next = if (_scopeMode.value == ScopeMode.OFF) ScopeMode.HISTOGRAM else ScopeMode.OFF
         setScopeMode(next)
@@ -1139,7 +1149,8 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
                             val (bwBmp, origBmp) = OffscreenGpuProcessor.processFile(
                                 sourceFile = output.jpegFile,
                                 settings = settingsSnap,
-                                aspectMode = aspectSnap
+                                aspectMode = aspectSnap,
+                                enhancedJpeg = _enhancedJpegEnabled.value
                             )
                             val ts = System.currentTimeMillis()
                             val origSource: Any? = if (wantDng) {
@@ -1237,7 +1248,7 @@ class MonoCameraViewModel(app: Application) : AndroidViewModel(app) {
         return withContext(Dispatchers.IO) {
             try {
                 val srcFile = File(sourcePhoto.originalPath ?: sourcePhoto.bwPath)
-                val (bwBmp, origBmp) = OffscreenGpuProcessor.processFile(srcFile, editSettings)
+                val (bwBmp, origBmp) = OffscreenGpuProcessor.processFile(srcFile, editSettings, enhancedJpeg = _enhancedJpegEnabled.value)
                 val ts = System.currentTimeMillis()
                 galleryRepo.saveNewPhoto(
                     id = ts.toString(),

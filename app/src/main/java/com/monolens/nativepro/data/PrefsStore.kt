@@ -146,6 +146,9 @@ class PrefsStore(context: Context) {
     fun loadPeakingEnabled(): Boolean = prefs.getBoolean("peaking", true)
     fun savePeakingEnabled(v: Boolean) = prefs.edit().putBoolean("peaking", v).apply()
 
+    fun loadEnhancedJpeg(): Boolean = prefs.getBoolean("enhanced_jpeg", true)
+    fun saveEnhancedJpeg(enabled: Boolean) = prefs.edit().putBoolean("enhanced_jpeg", enabled).apply()
+
     fun loadPeakingColor(): PeakingColorId =
         PeakingColorId.fromId(prefs.getString("peaking_color", PeakingColorId.YELLOW.id))
 

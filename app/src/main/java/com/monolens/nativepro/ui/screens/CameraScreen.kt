@@ -1269,6 +1269,7 @@ private fun CameraModalsLayer(
     val gpsEnabled by vm.gpsEnabled.collectAsState()
     val hasLocationPermission by vm.hasLocationPermission.collectAsState()
     val autoExportEnabled by vm.autoExportEnabled.collectAsState()
+    val enhancedJpegEnabled by vm.enhancedJpegEnabled.collectAsState()
     val peakingEnabled by vm.peakingEnabled.collectAsState()
     val peakingColor by vm.peakingColor.collectAsState()
     val peakingSensitivity by vm.peakingSensitivity.collectAsState()
@@ -1291,6 +1292,7 @@ private fun CameraModalsLayer(
         zslAutoProcess = zslAutoProcess,
         gpsActive = gpsEnabled && hasLocationPermission,
         autoExportEnabled = autoExportEnabled,
+        enhancedJpegEnabled = enhancedJpegEnabled,
         strings = strings,
         onSelectCaptureMode = { vm.setCaptureMode(it) },
         onSetCaptureDng = { vm.setCaptureDng(it) },
@@ -1305,6 +1307,7 @@ private fun CameraModalsLayer(
         onToggleZslAutoProcess = { vm.toggleZslAutoProcess() },
         onToggleGps = { vm.toggleGps(onRequestLocationPermission) },
         onToggleAutoExport = { vm.toggleAutoExport() },
+        onToggleEnhancedJpeg = { vm.toggleEnhancedJpeg() },
         onToggleLang = { vm.toggleLang() },
         onDismiss = onDismissQuickSettings
     )

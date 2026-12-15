@@ -6,18 +6,18 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Lightweight real-time visual object tracker operating directly on Camera2 Y-plane luminance frames.
- * Uses mean-normalized Sum of Absolute Differences (SAD) template matching with coarse-to-fine search
- * and gentle template adaptation, matching the original MonoLens Pro tracker behavior.
+ * Enhanced real-time visual object tracker operating directly on Camera2 Y-plane luminance frames.
+ * Uses mean-normalized Sum of Absolute Differences (SAD) template matching at 320x240 resolution
+ * with coarse-to-fine search and gentle template adaptation for superior object tracking stability.
  */
 class VisualObjectTracker {
 
     companion object {
-        const val PROC_W = 160
-        const val PROC_H = 120
-        private const val PATCH_RADIUS = 8 // 17x17 patch
+        const val PROC_W = 320
+        const val PROC_H = 240
+        private const val PATCH_RADIUS = 12 // 25x25 patch for robust feature context
         private const val PATCH_LEN = (PATCH_RADIUS * 2 + 1) * (PATCH_RADIUS * 2 + 1)
-        private const val SEARCH_RADIUS = 14
+        private const val SEARCH_RADIUS = 28
     }
 
     private val grayDownsampled = IntArray(PROC_W * PROC_H)
@@ -159,8 +159,8 @@ class VisualObjectTracker {
                 }
             }
 
-            val confidence = (1f - bestScore / 40f).coerceIn(0f, 1f)
-            if (confidence > 0.35f) {
+            val confidence = (1f - bestScore / 45f).coerceIn(0f, 1f)
+            if (confidence > 0.30f) {
                 val targetX = bestX.toFloat() / PROC_W
                 val targetY = bestY.toFloat() / PROC_H
                 posBx = posBx * 0.45f + targetX * 0.55f
@@ -169,7 +169,7 @@ class VisualObjectTracker {
                 // Gentle template adaptation when confidence is high
                 if (confidence > 0.65f) {
                     val (freshMean, freshVar) = extractPatch(bestX, bestY, candidatePatch)
-                    if (freshVar > 25f) {
+                    if (freshVar > 20f) {
                         for (i in 0 until PATCH_LEN) {
                             template[i] = template[i] * 0.92f + candidatePatch[i] * 0.08f
                         }
@@ -216,7 +216,7 @@ class VisualObjectTracker {
         return mean to (varSum / PATCH_LEN)
     }
 
-    private fun evaluateCandidate(cx: Int, cy: Int, prevCx: Int, prevCy: Int): Float {
+    private fun evaluateCandidate(cx: Int, cy: Int, prevCx: Int, prevCx_dummy: Int): Float {
         var sum = 0
         for (dy in -PATCH_RADIUS..PATCH_RADIUS) {
             val rowOff = (cy + dy) * PROC_W
@@ -235,7 +235,7 @@ class VisualObjectTracker {
                 sad += abs(candVal - tplVal)
             }
         }
-        val dist = abs(cx - prevCx) + abs(cy - prevCy)
-        return (sad / PATCH_LEN) + dist * 0.25f
+        val dist = abs(cx - prevCx) + abs(cy - prevCx_dummy)
+        return (sad / PATCH_LEN) + dist * 0.20f
     }
 }

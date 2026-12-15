@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
@@ -190,16 +191,16 @@ fun TopHudBar(
         // Right Cluster: AF-C/AF-S + PEAK + Quick Settings button (clear of center punch-hole)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             // Focus Mode: AF-C / AF-S
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onToggleFocusMode() }
-                    .padding(horizontal = 5.dp, vertical = 6.dp),
+                    .padding(horizontal = 3.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 val isSingle = focusMode == FocusMode.SINGLE_SHOT
                 Box(
@@ -211,7 +212,7 @@ fun TopHudBar(
                 Text(
                     text = if (isSingle) strings.afSingle else strings.afContinuous,
                     color = if (isSingle) MonoYellow else Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
@@ -225,9 +226,9 @@ fun TopHudBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onOpenPeaking() }
-                    .padding(horizontal = 5.dp, vertical = 6.dp),
+                    .padding(horizontal = 3.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 val assistOn = peakingEnabled || zebrasEnabled
                 Box(
@@ -247,7 +248,7 @@ fun TopHudBar(
                 Text(
                     text = strings.peakingPill,
                     color = if (assistOn) Color.White else Color.White.copy(alpha = 0.55f),
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
@@ -256,7 +257,7 @@ fun TopHudBar(
                     Text(
                         text = "Z",
                         color = MonoRed,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
@@ -267,7 +268,7 @@ fun TopHudBar(
             // Quick Settings Trigger
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(
                         if (quickSettingsOpen) MonoYellow.copy(alpha = 0.18f)
@@ -321,6 +322,7 @@ fun QuickSettingsPanel(
     zslAutoProcess: Boolean,
     gpsActive: Boolean,
     autoExportEnabled: Boolean,
+    enhancedJpegEnabled: Boolean,
     strings: AppStrings,
     onSelectCaptureMode: (CaptureMode) -> Unit,
     onSetCaptureDng: (Boolean) -> Unit,
@@ -335,6 +337,7 @@ fun QuickSettingsPanel(
     onToggleZslAutoProcess: () -> Unit,
     onToggleGps: () -> Unit,
     onToggleAutoExport: () -> Unit,
+    onToggleEnhancedJpeg: () -> Unit,
     onToggleLang: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -755,6 +758,20 @@ fun QuickSettingsPanel(
                             modifier = Modifier.weight(1f)
                         )
                         ToolTile(
+                            icon = Icons.Default.AutoFixHigh,
+                            label = strings.enhancedJpegLabel,
+                            valueText = if (enhancedJpegEnabled) strings.onLabel else strings.offLabel,
+                            active = enhancedJpegEnabled,
+                            activeColor = MonoYellow,
+                            onClick = onToggleEnhancedJpeg,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ToolTile(
                             icon = Icons.Default.Language,
                             label = strings.languageLabel,
                             valueText = strings.langPill,
@@ -762,6 +779,7 @@ fun QuickSettingsPanel(
                             onClick = onToggleLang,
                             modifier = Modifier.weight(1f)
                         )
+                        Box(modifier = Modifier.weight(1f))
                     }
                 }
 

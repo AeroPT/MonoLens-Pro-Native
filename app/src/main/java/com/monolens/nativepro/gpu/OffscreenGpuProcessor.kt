@@ -33,7 +33,8 @@ object OffscreenGpuProcessor {
     suspend fun processFile(
         sourceFile: File,
         settings: FilterSettings,
-        aspectMode: AspectRatioMode? = null
+        aspectMode: AspectRatioMode? = null,
+        enhancedJpeg: Boolean = true
     ): Pair<Bitmap, Bitmap?> = withContext(Dispatchers.Default) {
         val rawBmp = decodeWithExifOrientation(sourceFile)
             ?: throw IllegalStateException("DECODE_FAILED")
@@ -45,7 +46,7 @@ object OffscreenGpuProcessor {
             rawBmp
         }
         try {
-            val processed = processBitmap(croppedRaw, settings)
+            val processed = processBitmap(croppedRaw, settings, enhancedJpeg)
             processed to croppedRaw
         } catch (t: Throwable) {
             croppedRaw.recycle()
@@ -56,11 +57,12 @@ object OffscreenGpuProcessor {
     suspend fun processBitmapOnly(
         sourceBitmap: Bitmap,
         settings: FilterSettings,
-        aspectMode: AspectRatioMode? = null
+        aspectMode: AspectRatioMode? = null,
+        enhancedJpeg: Boolean = true
     ): Bitmap = withContext(Dispatchers.Default) {
         val targetSrc = if (aspectMode != null) cropBitmapToAspect(sourceBitmap, aspectMode) else sourceBitmap
         try {
-            processBitmap(targetSrc, settings)
+            processBitmap(targetSrc, settings, enhancedJpeg)
         } finally {
             if (targetSrc !== sourceBitmap) {
                 targetSrc.recycle()
@@ -111,7 +113,7 @@ object OffscreenGpuProcessor {
         return rotated
     }
 
-    private fun processBitmap(src: Bitmap, settings: FilterSettings): Bitmap {
+    private fun processBitmap(src: Bitmap, settings: FilterSettings, enhancedJpeg: Boolean = true): Bitmap {
         val w = src.width
         val h = src.height
 
@@ -239,6 +241,7 @@ object OffscreenGpuProcessor {
             GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uPeakingEnabled"), 0)
             GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uZebrasEnabled"), 0)
             GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uPassthrough"), 0)
+            GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uEnhancedJpeg"), if (enhancedJpeg) 1 else 0)
 
             MonoShaders.bindQuadAttributes()
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)

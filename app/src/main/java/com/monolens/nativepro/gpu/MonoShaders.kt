@@ -37,6 +37,7 @@ uniform float uPeakThreshold;
 uniform vec3 uPeakColor;
 uniform float uPeakAlpha;
 uniform int uZebrasEnabled;
+uniform int uEnhancedJpeg;
 uniform int uPassthrough;
 uniform vec2 uTexelStep;
 
@@ -104,6 +105,12 @@ float applyVignetteAndGrain(float lum, vec2 screenUv, vec2 fragPx) {
         float midWeight = 0.35 + 0.65 * (4.0 * outLum * (1.0 - outLum));
         outLum += tri * uGrain * (24.0 / 255.0) * midWeight;
     }
+
+    if (uEnhancedJpeg == 1) {
+        float highPass = outLum - (outLum * 0.96 + 0.02);
+        outLum = clamp(outLum + highPass * 0.55, 0.0, 1.0);
+    }
+
     return clamp(outLum, 0.0, 1.0);
 }
 """

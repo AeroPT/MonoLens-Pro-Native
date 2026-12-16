@@ -92,6 +92,17 @@ object BwFilters {
             descEn = "720nm Infrared look: luminous foliage (Wood effect) and jet-black skies",
             swatchColor = 0xFF581C1CL,
             r = 0.72f, g = 0.34f, b = -0.06f
+        ),
+        ColorFilterDef(
+            id = BwColorFilterId.HIGH_KEY,
+            labelPt = "High-Key Art",
+            shortPt = "High-Key",
+            labelEn = "High-Key Art",
+            shortEn = "High-Key",
+            descPt = "Estilo Fine-Art: brancos luminosos e etéreos com pretos profundos",
+            descEn = "Fine-Art style: luminous ethereal whites with deep blacks",
+            swatchColor = 0xFFF8FAFCL,
+            r = 0.35f, g = 0.52f, b = 0.13f
         )
     )
 
@@ -101,7 +112,11 @@ object BwFilters {
     }
 
     fun getShaderMode(id: BwColorFilterId): Int =
-        if (id == BwColorFilterId.HOYA_R72) 1 else 0
+        when (id) {
+            BwColorFilterId.HOYA_R72 -> 1
+            BwColorFilterId.HIGH_KEY -> 2
+            else -> 0
+        }
 
     fun getDef(id: BwColorFilterId): ColorFilterDef =
         ALL.firstOrNull { it.id == id } ?: ALL.first()
@@ -179,6 +194,18 @@ object BwFilters {
                     CurvePoint(0.72f, 0.90f),
                     CurvePoint(1f, 1f)
                 )
+            )
+        ),
+        FilmRecipe(
+            id = "builtin-highkey",
+            name = "High-Key Art",
+            isBuiltIn = true,
+            settings = FilterSettings(
+                colorFilter = BwColorFilterId.HIGH_KEY,
+                midTone = 1.22f,
+                contrast = 1.12f,
+                grain = 0.05f,
+                vignette = 0.0f
             )
         )
     )

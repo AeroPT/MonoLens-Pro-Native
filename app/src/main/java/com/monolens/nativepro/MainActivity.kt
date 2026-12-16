@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
                 val processingBurstId by vm.processingBurstId.collectAsState()
                 val singleBurstProgress by vm.singleBurstProgress.collectAsState()
                 val burstQueueProgress by vm.burstQueueProgress.collectAsState()
+                val levelOrientation by vm.levelOrientation.collectAsState()
 
                 if (showGallery) {
                     BackHandler { vm.closeGallery() }
@@ -104,6 +105,7 @@ class MainActivity : ComponentActivity() {
                         processingBurstId = processingBurstId,
                         singleBurstProgress = singleBurstProgress,
                         burstQueueProgress = burstQueueProgress,
+                        deviceRotationDeg = levelOrientation.deviceRotationDeg,
                         onToggleLang = { vm.toggleLang() },
                         onBack = { vm.closeGallery() },
                         onDeletePhotos = { ids -> vm.deletePhotos(ids) },

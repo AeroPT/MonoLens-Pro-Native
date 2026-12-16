@@ -242,6 +242,7 @@ object OffscreenGpuProcessor {
             GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uZebrasEnabled"), 0)
             GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uPassthrough"), 0)
             GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uEnhancedJpeg"), if (enhancedJpeg) 1 else 0)
+            GLES30.glUniform2f(GLES30.glGetUniformLocation(prog, "uTexelStep"), 1.0f / w.toFloat(), 1.0f / h.toFloat())
 
             MonoShaders.bindQuadAttributes()
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)

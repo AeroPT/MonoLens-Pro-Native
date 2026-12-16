@@ -2,7 +2,6 @@ package com.monolens.nativepro.viewmodel
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator

@@ -59,6 +59,14 @@ float computeMonoLuma(vec3 rgb) {
         float woodLuma = min(1.0, base * (1.0 + uIrWoodBoost * 1.50) + uIrWoodBoost * 0.70);
         return clamp(mix(ir, woodLuma, woodMask), 0.0, 1.0);
     }
+    if (uFilterMode == 2) {
+        // High-Key B&W: Luminous soft-knee highlight expansion with rich deep black anchors
+        float base = dot(rgb, vec3(0.35, 0.52, 0.13));
+        float lifted = pow(base, 0.46);
+        float softKnee = (lifted < 0.88) ? (lifted * 1.08) : (0.9504 + (lifted - 0.88) * 0.4133);
+        float highKeyLuma = mix(base * 0.85, softKnee, smoothstep(0.02, 0.22, base));
+        return clamp(highKeyLuma, 0.0, 1.0);
+    }
     return clamp(dot(rgb, uChannelWeights), 0.0, 1.0);
 }
 
@@ -98,8 +106,9 @@ float applyVignetteAndGrain(float lum, vec2 screenUv, vec2 fragPx) {
     float u2 = float((h >> 8u) & 0xFFu) / 255.0;
     float tri = u1 + u2 - 1.0;
     
-    // Always apply subtle stochastic anti-banding dither to break quantization steps in smooth sky gradients (especially R72)
-    outLum += tri * (0.85 / 255.0);
+    // Dynamically scale stochastic dither based on filter mode (R72 / High-Key sky crush multiplies quantization steps)
+    float ditherAmp = (uFilterMode == 1 || uFilterMode == 2) ? (2.35 / 255.0) : (0.90 / 255.0);
+    outLum += tri * ditherAmp;
 
     if (uGrain > 0.005) {
         float midWeight = 0.35 + 0.65 * (4.0 * outLum * (1.0 - outLum));
@@ -107,8 +116,20 @@ float applyVignetteAndGrain(float lum, vec2 screenUv, vec2 fragPx) {
     }
 
     if (uEnhancedJpeg == 1) {
-        float highPass = outLum - (outLum * 0.96 + 0.02);
-        outLum = clamp(outLum + highPass * 0.55, 0.0, 1.0);
+        vec2 dx = vec2(uTexelStep.x, 0.0);
+        vec2 dy = vec2(0.0, uTexelStep.y);
+        float sum = outLum * 4.0 +
+                    (computeMonoLuma(texture(uCamTex, vCamUv - dx).rgb) +
+                     computeMonoLuma(texture(uCamTex, vCamUv + dx).rgb) +
+                     computeMonoLuma(texture(uCamTex, vCamUv - dy).rgb) +
+                     computeMonoLuma(texture(uCamTex, vCamUv + dy).rgb)) * 2.0 +
+                    (computeMonoLuma(texture(uCamTex, vCamUv - dx - dy).rgb) +
+                     computeMonoLuma(texture(uCamTex, vCamUv + dx - dy).rgb) +
+                     computeMonoLuma(texture(uCamTex, vCamUv - dx + dy).rgb) +
+                     computeMonoLuma(texture(uCamTex, vCamUv + dx + dy).rgb));
+        float blur = sum / 16.0;
+        float edge = outLum - blur;
+        outLum = clamp(outLum + edge * 1.50, 0.0, 1.0);
     }
 
     return clamp(outLum, 0.0, 1.0);

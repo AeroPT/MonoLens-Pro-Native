@@ -1,5 +1,9 @@
 package com.monolens.nativepro.ui.screens
 
+import android.hardware.SensorManager
+import android.view.OrientationEventListener
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -48,9 +52,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +70,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -136,6 +143,7 @@ fun GalleryScreen(
     processingBurstId: String?,
     singleBurstProgress: Float,
     burstQueueProgress: Pair<Int, Int>?,
+    deviceRotationDeg: Int = 0,
     onToggleLang: () -> Unit,
     onBack: () -> Unit,
     onDeletePhotos: suspend (Set<String>) -> Unit,
@@ -185,6 +193,7 @@ fun GalleryScreen(
                 processingBurstId = processingBurstId,
                 singleBurstProgress = singleBurstProgress,
                 burstQueueProgress = burstQueueProgress,
+                deviceRotationDeg = deviceRotationDeg,
                 onSelectIndex = { selectedIndex = it },
                 onStartEditing = { isEditing = true },
                 onDeletePhotos = onDeletePhotos,
@@ -212,6 +221,36 @@ fun GalleryScreen(
     )
 }
 
+@Composable
+private fun rememberDeviceOrientation(): Int {
+    val context = LocalContext.current
+    var rotationDeg by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(context) {
+        val listener = object : OrientationEventListener(context, SensorManager.SENSOR_DELAY_NORMAL) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN) return
+                val newDeg = when (orientation) {
+                    in 45..134 -> 270
+                    in 135..224 -> 180
+                    in 225..314 -> 90
+                    else -> 0
+                }
+                if (newDeg != rotationDeg) {
+                    rotationDeg = newDeg
+                }
+            }
+        }
+        if (listener.canDetectOrientation()) {
+            listener.enable()
+        }
+        onDispose {
+            listener.disable()
+        }
+    }
+    return rotationDeg
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GalleryPhotoViewer(
@@ -224,6 +263,7 @@ private fun GalleryPhotoViewer(
     processingBurstId: String?,
     singleBurstProgress: Float,
     burstQueueProgress: Pair<Int, Int>?,
+    deviceRotationDeg: Int = 0,
     onSelectIndex: (Int?) -> Unit,
     onStartEditing: () -> Unit,
     onDeletePhotos: suspend (Set<String>) -> Unit,
@@ -232,6 +272,8 @@ private fun GalleryPhotoViewer(
     onProcessSingleBurst: suspend (String, MfsrScale?) -> Boolean
 ) {
     val scope = rememberCoroutineScope()
+    val activeDeviceRotation = rememberDeviceOrientation()
+    val effectiveRotation = if (activeDeviceRotation != 0) activeDeviceRotation else deviceRotationDeg
     var showSingleDeleteConfirm by remember { mutableStateOf(false) }
     var showSnapseedChoice by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
@@ -290,6 +332,9 @@ private fun GalleryPhotoViewer(
                 photoId = pagePhoto.id,
                 displayPath = if (showOrig) pagePhoto.originalPath!! else pagePhoto.bwPath,
                 isCurrentPage = isCurrentPage,
+                deviceRotationDeg = effectiveRotation,
+                photoWidth = pagePhoto.width,
+                photoHeight = pagePhoto.height,
                 onZoomChanged = { zoomed -> isCurrentZoomed = zoomed }
             )
         }
@@ -507,10 +552,26 @@ private fun ZoomableGalleryPhoto(
     photoId: String,
     displayPath: String,
     isCurrentPage: Boolean,
+    deviceRotationDeg: Int = 0,
+    photoWidth: Int = 4032,
+    photoHeight: Int = 3024,
     onZoomChanged: (Boolean) -> Unit
 ) {
     var imgScale by remember(photoId, displayPath) { mutableFloatStateOf(1f) }
     var imgOffset by remember(photoId, displayPath) { mutableStateOf(Offset.Zero) }
+
+    val isLandscape = deviceRotationDeg == 90 || deviceRotationDeg == 270
+    val targetRotation = when (deviceRotationDeg) {
+        90 -> 90f
+        270 -> -90f
+        180 -> 180f
+        else -> 0f
+    }
+    val animatedRotation by animateFloatAsState(
+        targetValue = targetRotation,
+        animationSpec = tween(220),
+        label = "photoRotation"
+    )
 
     LaunchedEffect(imgScale, isCurrentPage) {
         if (isCurrentPage) {
@@ -594,8 +655,16 @@ private fun ZoomableGalleryPhoto(
                 )
             }
             .graphicsLayer {
-                scaleX = imgScale
-                scaleY = imgScale
+                rotationZ = animatedRotation
+                val photoAspect = if (photoHeight > 0) photoWidth.toFloat() / photoHeight.toFloat() else 1.3333f
+                val baseFitScale = if (isLandscape && size.width > 0f) {
+                    minOf(size.height / size.width, photoAspect)
+                } else {
+                    1f
+                }
+                val effectiveScale = baseFitScale * imgScale
+                scaleX = effectiveScale
+                scaleY = effectiveScale
                 translationX = imgOffset.x
                 translationY = imgOffset.y
             }

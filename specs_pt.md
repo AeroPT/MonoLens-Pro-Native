@@ -102,7 +102,7 @@ Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetur
 
 ## 4. Pipeline Gráfico Monocromático OpenGL ES 3.0 (`MonoShaders.kt`, `MonoGlRenderer.kt`, `OffscreenGpuProcessor.kt`)
 
-### 4.1. 7 Filtros Ópticos Clássicos e Infravermelho a Preto e Branco
+### 4.1. 8 Filtros Ópticos Clássicos e Especializados a Preto e Branco
 1. **Neutro (Neutral):** Resposta pancromática equilibrada para iluminação geral.
 2. **Amarelo (Yellow):** Escurece suavemente céus azuis, realça nuvens e tons de pele.
 3. **Laranja (Orange):** Aumenta o contraste entre céu e edifícios, atenua neblina.
@@ -110,6 +110,7 @@ Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetur
 5. **Verde (Green):** Diferencia folhagens em paisagens e confere tons de pele naturais.
 6. **Azul (Blue):** Acentua névoa atmosférica e confere aspeto vintage ortocromático.
 7. **Hoya R72 (IR):** Simulação de infravermelhos 720nm em tempo real no shader GLSL ES que escurece céus/águas azuis e ilumina a folhagem verde (*Wood Effect*).
+8. **High-Key Art:** Estilo Fine-Art com brancos luminosos e etéreos com compressão soft-knee nas altas luzes e pretos profundos.
 
 ### 4.2. Curvas Tonais e LUT de 16 Bits (`CurveMath.kt`)
 - Tabela de Consulta (LUT) 1D com 1024 entradas em formato RGBA8 (precisão de 16 bits).

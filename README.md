@@ -64,7 +64,7 @@ Native Android monochrome camera application **built and optimized specifically 
 ---
 
 ### 3. OpenGL ES 3.0 Monochrome Shading Engine (`MonoShaders.kt`, `MonoGlRenderer.kt`, `OffscreenGpuProcessor.kt`)
-- **7 Physical Optical B&W Glass Filters (`BwFilters.kt`):**
+- **8 Physical Optical B&W Glass Filters (`BwFilters.kt`):**
   - **Neutral:** Balanced panchromatic response for natural tonal distribution.
   - **Yellow:** Subtly darkens skies, increases cloud separation, and flatters portraits.
   - **Orange:** Increases contrast between sky and architecture, cuts through atmospheric haze.
@@ -72,6 +72,7 @@ Native Android monochrome camera application **built and optimized specifically 
   - **Green:** Accentuates foliage and delivers natural, smooth portrait skin tones.
   - **Blue:** Enhances mist and atmospheric haze with a vintage orthochromatic aesthetic.
   - **Hoya R72 (IR):** 720nm infrared look computed directly in OpenGL ES, crushing blue/cyan skies to black while illuminating chlorophyll foliage (*Wood Effect*).
+  - **High-Key Art:** Fine-art style monochrome look with luminous soft-knee highlight expansion and rich deep black shadow anchors.
 - **16-bit Precision Tone LUT (`CurveMath.kt`):**
   - Evaluates Fritsch-Carlson monotone cubic spline curves into a `1024×1` `RGBA8` 1D texture.
   - Real-time adjustment of Black Point, White Point, Mid-tones / Gamma (0.40 to 2.50), Global Contrast (0% to 200%), and Output Levels (shadow/highlight compression).

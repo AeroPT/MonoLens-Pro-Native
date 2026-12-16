@@ -102,7 +102,7 @@ Fully compliant with **16 KB memory pages** (Android 15 / 16) and **ARM64** arch
 
 ## 4. OpenGL ES 3.0 Monochrome Shading Engine (`MonoShaders.kt`, `MonoGlRenderer.kt`, `OffscreenGpuProcessor.kt`)
 
-### 4.1. 7 Physical Optical B&W Glass Filter Emulations
+### 4.1. 8 Physical Optical B&W Glass Filter Emulations
 1. **Neutral:** Balanced panchromatic response for general lighting.
 2. **Yellow:** Subtly darkens blue skies, enhances clouds and portraits.
 3. **Orange:** Increases contrast between sky and architecture, cuts atmospheric haze.
@@ -110,6 +110,7 @@ Fully compliant with **16 KB memory pages** (Android 15 / 16) and **ARM64** arch
 5. **Green:** Differentiates foliage in landscapes and renders natural skin tones.
 6. **Blue:** Enhances atmospheric mist and haze with a vintage orthochromatic look.
 7. **Hoya R72 (IR):** Real-time 720nm infrared simulation in GLSL ES that crushes blue/cyan skies to near-black while lifting green foliage (*Wood Effect*).
+8. **High-Key Art:** Fine-art style monochrome look with luminous soft-knee highlight expansion and deep black shadow anchors.
 
 ### 4.2. 16-bit Precision Tone LUT (`CurveMath.kt`)
 - 1D Lookup Table with 1024 entries packed in RGBA8 format (16-bit interpolation precision).

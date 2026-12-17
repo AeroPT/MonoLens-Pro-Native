@@ -738,11 +738,6 @@ private fun LiveExposureTelemetryPill(
 ) {
     val shutterTxt = formatLiveShutter(liveExposure.exposureNs)
     val isoTxt = if (liveExposure.iso > 0) "ISO ${liveExposure.iso}" else "ISO --"
-    val fTxt = if (liveExposure.aperture > 0f) {
-        String.format(Locale.US, " · f/%.1f", liveExposure.aperture)
-    } else {
-        ""
-    }
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
@@ -761,7 +756,7 @@ private fun LiveExposureTelemetryPill(
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(
-            text = "$shutterTxt · $isoTxt$fTxt",
+            text = "$shutterTxt · $isoTxt",
             color = Color.White.copy(alpha = 0.88f),
             fontSize = 9.5.sp,
             fontFamily = FontFamily.Monospace,

@@ -11,7 +11,8 @@ enum class BwColorFilterId(val id: String) {
     GREEN("green"),
     BLUE("blue"),
     HOYA_R72("hoya_r72"),
-    HIGH_KEY("high_key");
+    HIGH_KEY("high_key"),
+    MATTE_NOIR("matte_noir");
 
     companion object {
         fun fromId(id: String?): BwColorFilterId =

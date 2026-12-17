@@ -102,7 +102,7 @@ Compatível com páginas de memória de **16 KB** (Android 15 / 16) e arquitetur
 
 ## 4. Pipeline Gráfico Monocromático OpenGL ES 3.0 (`MonoShaders.kt`, `MonoGlRenderer.kt`, `OffscreenGpuProcessor.kt`)
 
-### 4.1. 8 Filtros Ópticos Clássicos e Especializados a Preto e Branco
+### 4.1. 9 filtros Ópticos Clássicos e Especializados a Preto e Branco
 1. **Neutro (Neutral):** Resposta pancromática equilibrada para iluminação geral.
 2. **Amarelo (Yellow):** Escurece suavemente céus azuis, realça nuvens e tons de pele.
 3. **Laranja (Orange):** Aumenta o contraste entre céu e edifícios, atenua neblina.

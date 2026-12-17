@@ -103,6 +103,17 @@ object BwFilters {
             descEn = "Fine-Art style: luminous ethereal whites with deep blacks",
             swatchColor = 0xFFF8FAFCL,
             r = 0.35f, g = 0.52f, b = 0.13f
+        ),
+        ColorFilterDef(
+            id = BwColorFilterId.MATTE_NOIR,
+            labelPt = "Matte Noir",
+            shortPt = "Matte Noir",
+            labelEn = "Matte Noir",
+            shortEn = "Matte Noir",
+            descPt = "Filme fosco de rua: pretos carvão levantados e halation subtil",
+            descEn = "Street matte film: lifted charcoal blacks and subtle halation glow",
+            swatchColor = 0xFF334155L,
+            r = 0.25f, g = 0.65f, b = 0.10f
         )
     )
 
@@ -115,6 +126,7 @@ object BwFilters {
         when (id) {
             BwColorFilterId.HOYA_R72 -> 1
             BwColorFilterId.HIGH_KEY -> 2
+            BwColorFilterId.MATTE_NOIR -> 3
             else -> 0
         }
 
@@ -206,6 +218,18 @@ object BwFilters {
                 contrast = 1.12f,
                 grain = 0.05f,
                 vignette = 0.0f
+            )
+        ),
+        FilmRecipe(
+            id = "builtin-mattenoir",
+            name = "Matte Noir",
+            isBuiltIn = true,
+            settings = FilterSettings(
+                colorFilter = BwColorFilterId.MATTE_NOIR,
+                midTone = 1.15f,
+                contrast = 1.18f,
+                grain = 0.22f,
+                vignette = 0.25f
             )
         )
     )

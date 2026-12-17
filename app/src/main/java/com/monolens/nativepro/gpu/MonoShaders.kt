@@ -67,6 +67,15 @@ float computeMonoLuma(vec3 rgb) {
         float highKeyLuma = mix(base * 0.85, softKnee, smoothstep(0.02, 0.22, base));
         return clamp(highKeyLuma, 0.0, 1.0);
     }
+    if (uFilterMode == 3) {
+        // Matte Noir (Charcoal Street): Lifted matte blacks, punchy midtone contrast, and subtle highlight halation/glow
+        float base = dot(rgb, vec3(0.25, 0.65, 0.10));
+        float lifted = 0.07 + base * 0.93;
+        float sCurve = lifted * lifted * (3.0 - 2.0 * lifted);
+        float softShoulder = (sCurve < 0.82) ? sCurve : (0.82 + (sCurve - 0.82) * 0.45);
+        float highlightGlow = max(0.0, base - 0.78) * 0.35;
+        return clamp(softShoulder + highlightGlow, 0.0, 1.0);
+    }
     return clamp(dot(rgb, uChannelWeights), 0.0, 1.0);
 }
 
@@ -106,8 +115,8 @@ float applyVignetteAndGrain(float lum, vec2 screenUv, vec2 fragPx) {
     float u2 = float((h >> 8u) & 0xFFu) / 255.0;
     float tri = u1 + u2 - 1.0;
     
-    // Dynamically scale stochastic dither based on filter mode (R72 / High-Key sky crush multiplies quantization steps)
-    float ditherAmp = (uFilterMode == 1 || uFilterMode == 2) ? (2.35 / 255.0) : (0.90 / 255.0);
+    // Dynamically scale stochastic dither based on filter mode (R72 / High-Key / Matte Noir sky crush multiplies quantization steps)
+    float ditherAmp = (uFilterMode == 1 || uFilterMode == 2 || uFilterMode == 3) ? (2.35 / 255.0) : (0.90 / 255.0);
     outLum += tri * ditherAmp;
 
     if (uGrain > 0.005) {
